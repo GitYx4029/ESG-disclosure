@@ -266,3 +266,7 @@ table.batch td.c-src .input{width:100%;min-width:170px;padding:4px 6px;font-size
 /* 基本信息折叠 */
 #metaCard.folded .grid,#metaCard.folded details.optional{display:none}
 #metaCard .h2sub{font-weight:400}
+
+/* 备份提醒（v19） */
+.backup-hint{font-size:12px;color:#8a8f99;margin-left:6px;white-space:nowrap}
+.backup-hint.stale{color:#b4541f;font-weight:600}
