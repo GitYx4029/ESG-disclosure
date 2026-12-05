@@ -1037,6 +1037,85 @@ window.exportDataTable = function(){
   XLSX.writeFile(wb, 'ESG数据表_' + (m.company||'未命名') + '_' + (m.year||'') + '.xlsx');
 };
 
+/* ---------------- E1：披露底稿 Word 导出（封面 + 目录 + 正文） ---------------- */
+window.exportWord = async function(){
+  if(typeof docx === 'undefined'){ alert('Word 组件未加载：请确认 vendor/docx.umd.js 存在'); return; }
+  const sel = selectedStds();
+  if(!sel.length){ alert('请先勾选至少一项披露标准'); return; }
+  const m = store.meta;
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, TableOfContents, PageBreak } = docx;
+  const H = (text, lv)=>new Paragraph({ heading: lv, spacing:{ before:240, after:120 },
+    children:[new TextRun({ text:text, font:'黑体' })] });
+  const P = (label, text)=>new Paragraph({ spacing:{ after:80 }, children:[
+    new TextRun({ text:label, bold:true }), new TextRun(String(text||'')) ] });
+  const coverLine = text=>new Paragraph({ alignment:AlignmentType.CENTER, spacing:{ after:160 },
+    children:[new TextRun({ text:text, size:28, font:'宋体' })] });
+  const body = [];
+
+  /* 封面 */
+  body.push(new Paragraph({ alignment:AlignmentType.CENTER, spacing:{ before:2800, after:400 },
+    children:[new TextRun({ text:'ESG 披露底稿', bold:true, size:56, font:'黑体' })] }));
+  body.push(new Paragraph({ alignment:AlignmentType.CENTER, spacing:{ after:1200 },
+    children:[new TextRun({ text:sel.map(shortName).join(' · '), size:24, color:'666666', font:'宋体' })] }));
+  [m.company||'（未填写公司全称）',
+   (m.year||'') + ' 年度报告',
+   '统计范围：' + (m.scope||'（未填写）'),
+   m.stockCode ? '股票代码：' + m.stockCode : '',
+   '编制日期：' + new Date().toISOString().slice(0,10)
+  ].filter(Boolean).forEach(t=>body.push(coverLine(t)));
+  body.push(new Paragraph({ children:[new PageBreak()] }));
+
+  /* 目录（打开 Word 后按提示更新域即可刷新页码） */
+  body.push(new TableOfContents('目录', { hyperlink:true }));
+  body.push(new Paragraph({ children:[new PageBreak()] }));
+
+  /* 正文：标准 → 议题 → 指标 */
+  sel.forEach(k=>{
+    body.push(H(shortName(k), HeadingLevel.HEADING_1));
+    STANDARDS[k].topics.forEach(t=>{
+      body.push(H(t.name, HeadingLevel.HEADING_2));
+      t.items.forEach(it=>{
+        const v = getVal(k, it.code), im = store.itemMeta[vkey(k, it.code)] || {};
+        const filled = isFilled(v), st = statusOf(k, it.code)[1];
+        body.push(H(it.code + (it.name ? ' ' + it.name : ''), HeadingLevel.HEADING_3));
+        body.push(P('披露要求：', it.req));
+        if(!filled){
+          body.push(P('填报内容：', '（未填报）'));
+        }else if(it.type==='text'){
+          body.push(P('填报内容：', v.t));
+        }else{
+          if(v.v) body.push(P('定量值：', fmtNum(v.v) + (it.unit ? ' ' + it.unit : '')));
+          if(v.t) body.push(P('定性内容：', v.t));
+          const dts = detailRows(k, it.code) || [];
+          if(dts.length){
+            body.push(P('明细台账：', 'Σ 自动汇总 ' + fmtNum(detailSum(k, it.code)) + (it.unit ? ' ' + it.unit : '')));
+            dts.forEach(d=>body.push(new Paragraph({ spacing:{ after:40 }, indent:{ left:420 },
+              children:[new TextRun('· ' + (d.name||'未命名子项') + '：' + (d.val||'') + (d.unit ? ' ' + d.unit : '') + (d.note ? '（' + d.note + '）' : ''))] })));
+          }
+        }
+        body.push(P('归口 / 来源 / 状态：',
+          (im.dept||'未指定部门') + ' ｜ ' + (im.src||'未注明来源') + ' ｜ ' + st));
+      });
+    });
+  });
+
+  const doc = new Document({
+    features: { updateFields: true },
+    styles: { default: { document: { run: { font:'宋体', size:21 } } } },
+    sections: [{ children: body }]
+  });
+  const blob = await Packer.toBlob(doc);
+  downloadBlob(blob, 'ESG披露底稿_' + (m.company||'未命名') + '_' + (m.year||'') + '.docx');
+  touchExport();
+};
+function downloadBlob(blob, filename){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+
 /* ---------------- 备份提醒：数据只在本浏览器 localStorage，导出即备份 ---------------- */
 function touchExport(){
   store.ui = store.ui || {};
@@ -1067,6 +1146,7 @@ function updateBackupHint(){
 
 document.getElementById('btnExport').addEventListener('click', exportExcel);
 document.getElementById('btnExportData').addEventListener('click', exportDataTable);
+document.getElementById('btnExportWord').addEventListener('click', exportWord);
 document.getElementById('btnImport').addEventListener('click', ()=>document.getElementById('fileInput').click());
 document.getElementById('fileInput').addEventListener('change', function(){ importExcel(this); });
 document.getElementById('btnDeptDash').addEventListener('click', toggleDeptDash);
