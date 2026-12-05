@@ -111,7 +111,19 @@ function syncDetailSum(std, code){
   const inp = document.querySelector('[data-in="'+std+':'+code+'"]');
   if(inp) inp.value = String(s);
   const ds = document.querySelector('[data-dsum="'+std+':'+code+'"]');
-  if(ds) ds.textContent = String(s);
+  if(ds) ds.textContent = fmtNum(s);
+}
+/* 显示层千分位（存储与输入框仍用原始值） */
+function fmtNum(n){
+  const x = Number(n);
+  return isNaN(x) ? String(n) : x.toLocaleString('zh-CN', { maximumFractionDigits: 6 });
+}
+/* 导出层：可解析为数字的写为数值类型，便于 Excel 内直接公式汇总 */
+function numOr(v){
+  const s = String(v==null?'':v).trim();
+  if(!s) return '';
+  const n = parseFloat(s.replace(/,/g,''));
+  return isNaN(n) ? s : n;
 }
 window.detailAdd = function(std, code){
   const yd = yearData(), k = vkey(std, code);
@@ -124,8 +136,24 @@ window.onDetail = function(std, code, i, field, el){
   if(!rows || !rows[i]) return;
   rows[i][field] = el.value;
   if(field==='val'){ syncDetailSum(std, code); } else { save(); }
+  if(field==='unit'){ refreshDetailWarn(std, code, el); }
   refreshStatus(std, code); refreshProgress();
 };
+/* 编辑明细单位后即时刷新「单位混排」警告（就地更新，不重渲整表以免丢失输入焦点） */
+function refreshDetailWarn(std, code, el){
+  const box = el.closest('.dt-box'); if(!box) return;
+  const sumEl = box.querySelector('.dt-sum'); if(!sumEl) return;
+  const rows = detailRows(std, code) || [];
+  const units = [];
+  rows.forEach(r=>{ const u=(r.unit||'').trim(); if(u && units.indexOf(u)<0) units.push(u); });
+  const mixed = units.length>1;
+  sumEl.classList.toggle('dt-warn', mixed);
+  let warn = sumEl.querySelector('.dt-warnline');
+  if(mixed){
+    if(!warn){ warn = document.createElement('div'); warn.className = 'dt-warnline'; sumEl.appendChild(warn); }
+    warn.textContent = '⚠ 明细单位不一致（' + units.join('、') + '），请确认已统一口径后再汇总';
+  }else if(warn){ warn.remove(); }
+}
 window.detailDel = function(std, code, i){
   const yd = yearData(), k = vkey(std, code);
   if(!yd.details[k]) return;
@@ -152,7 +180,7 @@ function detailsHtml(std, it){
     '<input class="input dt-note" placeholder="备注 / 来源" value="'+esc(r.note||'')+'" oninput="onDetail(\''+std+"','"+it.code+'\','+i+',\'note\',this)">'+
     '<button class="tool-btn dt-del" onclick="detailDel(\''+std+"','"+it.code+'\','+i+')">✕</button></div>'
   ).join('')+'</div>'+
-  '<div class="dt-sum'+(mixed?' dt-warn':'')+'">Σ 自动汇总 = <b data-dsum="'+std+':'+it.code+'">'+(sum===null?'—':sum)+'</b> '+esc(it.unit||'')+
+  '<div class="dt-sum'+(mixed?' dt-warn':'')+'">Σ 自动汇总 = <b data-dsum="'+std+':'+it.code+'">'+(sum===null?'—':fmtNum(sum))+'</b> '+esc(it.unit||'')+
     '<span class="dt-add" onclick="detailAdd(\''+std+"','"+it.code+'\')">＋ 再加一行</span>'+
     (mixed?'<div class="dt-warnline">⚠ 明细单位不一致（'+esc(units.join('、'))+'），请确认已统一口径后再汇总</div>':'')+
   '</div></div>';
@@ -700,7 +728,7 @@ function renderPreview(sel){
   list.innerHTML = html;
 }
 
-function render(){ renderTabs(); renderBody(); }
+function render(){ renderTabs(); renderBody(); updateBackupHint(); }
 
 /* ---------------- 基本信息绑定 ---------------- */
 const META_FIELDS = ['org','year','scope','company','gics','stockName','stockCode','biz'];
@@ -864,12 +892,13 @@ window.exportExcel = function(){
     STANDARDS[k].topics.forEach(t=>t.items.forEach(it=>{
       const v = getVal(k, it.code);
       rows.push([shortName(k), it.code, t.name, it.g||'', it.lv2||'', it.name||'',
-        typeInfo(it.type)[1], it.unit||'', it.req||'', v.v||'', v.t||'']);
+        typeInfo(it.type)[1], it.unit||'', it.req||'', numOr(v.v), v.t||'']);
     }));
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{wch:14},{wch:8},{wch:18},{wch:14},{wch:14},{wch:26},{wch:10},{wch:12},{wch:50},{wch:14},{wch:40}];
     XLSX.utils.book_append_sheet(wb, ws, shortName(k).replace(/[\\\/\?\*\[\]]/g,'').slice(0,28));
   });
+  touchExport();
   XLSX.writeFile(wb, 'ESG填报_' + (m.company||'未命名') + '_' + (m.year||'') + '.xlsx');
 };
 
@@ -978,10 +1007,10 @@ window.exportDataTable = function(){
       const im = store.itemMeta[vkey(k, it.code)] || {};
       let yoy = '';
       const pn = parseFloat((pv.v||'').replace(/,/g,'')), cn = parseFloat((v.v||'').replace(/,/g,''));
-      if(!isNaN(pn) && !isNaN(cn) && pn!==0) yoy = ((cn-pn)/pn*100).toFixed(1);
+      if(!isNaN(pn) && !isNaN(cn) && pn!==0) yoy = +((cn-pn)/pn*100).toFixed(1);
       const dts = detailRows(k, it.code) || [];
       const dtTxt = dts.length ? dts.map(d=>(d.name||'未命名子项')+': '+(d.val||'')).join('；') : '';
-      rows.push([t.name, it.code, it.name||'', it.unit||'', v.v||'', pv.v||'', yoy, im.dept||'', im.src||'', statusOf(k, it.code)[1], dtTxt]);
+      rows.push([t.name, it.code, it.name||'', it.unit||'', numOr(v.v), numOr(pv.v), yoy, im.dept||'', im.src||'', statusOf(k, it.code)[1], dtTxt]);
     }));
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{wch:16},{wch:8},{wch:24},{wch:12},{wch:14},{wch:14},{wch:8},{wch:14},{wch:34},{wch:8},{wch:40}];
@@ -1004,8 +1033,37 @@ window.exportDataTable = function(){
     XLSX.utils.book_append_sheet(wb, ws, safeName('收资-'+d));
   });
 
+  touchExport();
   XLSX.writeFile(wb, 'ESG数据表_' + (m.company||'未命名') + '_' + (m.year||'') + '.xlsx');
 };
+
+/* ---------------- 备份提醒：数据只在本浏览器 localStorage，导出即备份 ---------------- */
+function touchExport(){
+  store.ui = store.ui || {};
+  store.ui.lastExport = Date.now();
+  save();
+  updateBackupHint();
+}
+function updateBackupHint(){
+  const el = document.getElementById('backupHint');
+  if(!el) return;
+  const ts = store.ui && store.ui.lastExport;
+  if(!ts){
+    el.textContent = '尚未导出备份 · 数据仅存于本浏览器';
+    el.className = 'backup-hint stale';
+    return;
+  }
+  const days = Math.floor((Date.now() - ts) / 86400000);
+  const d = new Date(ts);
+  const label = '上次备份 ' + (d.getMonth()+1) + '月' + d.getDate() + '日';
+  if(days >= 7){
+    el.textContent = label + ' · 已 ' + days + ' 天未备份，建议导出';
+    el.className = 'backup-hint stale';
+  }else{
+    el.textContent = label;
+    el.className = 'backup-hint';
+  }
+}
 
 document.getElementById('btnExport').addEventListener('click', exportExcel);
 document.getElementById('btnExportData').addEventListener('click', exportDataTable);
