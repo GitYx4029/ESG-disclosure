@@ -457,15 +457,21 @@ function renderTabs(){
   tabs.innerHTML = '';
   sel.forEach(k=>{
     const b = document.createElement('button');
-    b.className = 'std-tab' + (!inPreview && activeStd===k ? ' active' : '');
+    const active = !inPreview && activeStd===k;
+    b.type = 'button';
+    b.className = 'std-tab std-' + k + (active ? ' active' : '');
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    b.dataset.std = k;
     b.innerHTML = shortName(k) + ' <span class="cnt">' + countItems(STANDARDS[k]) + ' 项指标</span>';
-    b.onclick = ()=>{ activeStd=k; inPreview=false; activeTopic=null; renderBody(); scrollToFill(); };
+    b.onclick = ()=>{ activeStd=k; inPreview=false; activeTopic=null; render(); scrollToFill(); };
     tabs.appendChild(b);
   });
   const pv = document.createElement('button');
+  pv.type = 'button';
   pv.className = 'std-tab preview-tab' + (inPreview ? ' active' : '');
+  pv.setAttribute('aria-pressed', inPreview ? 'true' : 'false');
   pv.textContent = '汇总预览';
-  pv.onclick = ()=>{ inPreview=true; renderBody(); scrollToFill(); };
+  pv.onclick = ()=>{ inPreview=true; render(); scrollToFill(); };
   tabs.appendChild(pv);
 }
 function scrollToFill(){
@@ -474,6 +480,13 @@ function scrollToFill(){
 }
 
 /* ---------------- 议题导航 ---------------- */
+function topicGroupOf(name){
+  const m = String(name||'').match(/^(E|S|G|通用)\s*·/);
+  return m ? m[1] : 'other';
+}
+function topicDisplayName(name){
+  return String(name||'').replace(/^(E|S|G|通用)\s*·\s*/,'');
+}
 function renderTopicPills(topics){
   if(inPreview || viewMode!=='topic') return;
   const std = STANDARDS[activeStd];
@@ -481,15 +494,58 @@ function renderTopicPills(topics){
   if(!topics) topics = (gapsOnly && DIAGNOSIS) ? std.topics.filter(t=>diagGapOfTopicName(t.name)) : std.topics;
   const row = document.getElementById('topicRow');
   const cur = activeTopic;
+  const current = std.topics.find(t=>t.id===cur);
+  const open = !!store.ui.topicNavOpen;
   row.innerHTML = '';
-  topics.forEach(t=>{
-    const p = document.createElement('span');
-    p.className = 'pill' + (t.id===cur ? ' active' : '');
-    const dg = diagOfTopicName(t.name);
-    p.innerHTML = esc(t.name) + (dg&&dg.gaps.length>0?'<span class="dg-badge dg-'+dg.status+'" title="底稿诊断：'+DG_STATUS[dg.status]+' · 缺口 '+dg.gaps.length+' 项">'+dg.gaps.length+'</span>':'') + '<span class="dot '+topicDot(t, activeStd)+'"></span>';
-    p.onclick = ()=>{ activeTopic=t.id; renderBody(); };
-    row.appendChild(p);
+
+  const nav = document.createElement('div');
+  nav.className = 'topic-nav';
+  const head = document.createElement('div');
+  head.className = 'topic-nav-head';
+  head.innerHTML = '<span class="tn-title">议题导航 <span class="tn-count">'+topics.length+' / '+std.topics.length+'</span></span>'+
+    '<span class="tn-current">当前：'+esc(current ? current.name : '')+'</span>';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'tn-toggle';
+  toggle.textContent = open ? '收起 ▴' : '展开全部 ▾';
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.setAttribute('aria-controls', 'topicNavBody');
+  toggle.onclick = ()=>{ store.ui.topicNavOpen = !open; save(); renderTopicPills(topics); };
+  head.appendChild(toggle);
+  nav.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'topic-nav-body' + (open ? '' : ' folded');
+  body.id = 'topicNavBody';
+  const grouped = { E:[], S:[], G:[], 通用:[], other:[] };
+  topics.forEach(t=>grouped[topicGroupOf(t.name)].push(t));
+  const labels = { E:'E · 环境', S:'S · 社会', G:'G · 治理', 通用:'通用议题', other:'原生议题' };
+  ['E','S','G','通用','other'].forEach(k=>{
+    const list = grouped[k];
+    if(!list.length) return;
+    const group = document.createElement('div');
+    group.className = 'topic-group';
+    group.innerHTML = '<div class="tg-label">'+labels[k]+'<span>'+list.length+'</span></div>';
+    const pills = document.createElement('div');
+    pills.className = 'tg-pills';
+    list.forEach(t=>{
+      const p = document.createElement('button');
+      const active = t.id===cur;
+      p.type = 'button';
+      p.className = 'pill' + (active ? ' active' : '');
+      p.title = t.name;
+      p.setAttribute('aria-label', t.name);
+      p.setAttribute('aria-pressed', active ? 'true' : 'false');
+      const dg = diagOfTopicName(t.name);
+      p.innerHTML = esc(topicDisplayName(t.name)) + (dg&&dg.gaps.length>0?'<span class="dg-badge dg-'+dg.status+'" title="底稿诊断：'+DG_STATUS[dg.status]+' · 缺口 '+dg.gaps.length+' 项">'+dg.gaps.length+'</span>':'') + '<span class="dot '+topicDot(t, activeStd)+'"></span>';
+      p.onclick = ()=>{ activeTopic=t.id; renderBody(); };
+      pills.appendChild(p);
+    });
+    group.appendChild(pills);
+    body.appendChild(group);
   });
+  nav.appendChild(body);
+  row.appendChild(nav);
 }
 
 /* ---------------- 填报主体 ---------------- */
@@ -712,7 +768,7 @@ function renderPreview(sel){
 function render(){ renderTabs(); renderBody(); updateBackupHint(); }
 
 /* ---------------- 基本信息绑定 ---------------- */
-const META_FIELDS = ['org','year','scope','company','gics','stockName','stockCode','biz'];
+const META_FIELDS = ['year','scope','company','gics','stockName','stockCode','biz'];
 function bindMeta(){
   // 年度选项：近 5 年
   const ySel = document.getElementById('f_year');
@@ -727,7 +783,7 @@ function bindMeta(){
     const el = document.getElementById('f_'+f);
     if(!el) return;
     el.value = store.meta[f] || (f==='year' ? String(cy) : '');
-    el.addEventListener(f==='year'||f==='org'||f==='gics' ? 'change' : 'input', ()=>{
+    el.addEventListener(f==='year'||f==='gics' ? 'change' : 'input', ()=>{
       store.meta[f] = el.value;
       save();
       if(f==='year'){ activeTopic = null; render(); }
@@ -866,7 +922,7 @@ window.exportExcel = function(){
   const m = store.meta;
   const wb = XLSX.utils.book_new();
   const info = [['字段','值'],['公司全称',m.company||''],['报告年度',m.year||''],['统计范围',m.scope||''],
-    ['所属组织',m.org||''],['GICS行业',m.gics||''],['股票简称',m.stockName||''],['股票代码',m.stockCode||''],['主营业务',m.biz||'']];
+    ['GICS行业',m.gics||''],['股票简称',m.stockName||''],['股票代码',m.stockCode||''],['主营业务',m.biz||'']];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), '基本信息');
   sel.forEach(k=>{
     const rows = [XLSX_HEADERS];
