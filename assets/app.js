@@ -29,6 +29,7 @@ let store = loadStore();
 if(!store.depts) store.depts = [];
 if(!store.itemMeta) store.itemMeta = {};
 if(!store.checked) store.checked = {};   // 已核对 { 'year:std:code': true }
+if(!store.diagnosis) store.diagnosis = { items:{} }; // 诊断人工复核 { 'year:std:code': {...} }
 if(!store.ui) store.ui = {};             // 界面偏好（基本信息折叠等）
 let saveTimer = null;
 function save(){
@@ -297,7 +298,7 @@ function refreshProgress(){
     '<div class="progress-wrap"><div class="progress-bar"><i style="width:'+Math.round(filled/total*100)+'%"></i></div>'+
     '<span class="progress-txt">已填 '+filled+' / '+total+' · 待复核 '+reviewing+'</span></div>';
   clearTimeout(pillTimer);
-  pillTimer = setTimeout(renderTopicPills, 400);
+  pillTimer = setTimeout(()=>{ renderTopicPills(); renderDiagBar(); }, 400);
   const dd = document.getElementById('deptDash');
   if(dd && dd.style.display==='block') renderDeptDash();
 }
@@ -395,75 +396,54 @@ window.toggleTopicSec = function(hd, key){
   if(hide) collapsedTopics.add(key); else collapsedTopics.delete(key);
 };
 
-/* ---------------- 初步诊断缺口 ----------------
-   Demo：真实场景由诊断引擎产出，经 localStorage「esgDiagnosis.v1」或导入接入；
-   此处内置样例（EcoVadis · 基于 2024 年报），字段与 diagnosis.html 卡片结构一致 */
-const DIAGNOSIS_DEMO = {
-  std: 'EcoVadis', baseYear: 2024, total: 8, fullCount: 2,
-  topics: [
-    { key:'气候', name:'应对气候变化', status:'part', gaps:3,
-      found:'已有范围 1 排放 116,326.17 tCO₂e、范围 2 排放 1,079,833.21 tCO₂e 的列示；范围 2 核算方法、范围 3 绝对量、限期行动安排与验证信息仍有缺口。',
-      gapNames:['31 经验证的碳抵消额度采购','35 燃料替代节能与减排措施','36 碳捕获与储存（CCS）措施'], more:7 },
-    { key:'健康与安全', name:'员工安全与发展', status:'part', gaps:3,
-      found:'已有雇佣、职业健康安全、培训与员工结构数据；技能培训专门覆盖率、全部培训人均时长、损失工作日及维生工资和条件画像信息仍需补充。',
-      gapNames:['145 工作条件政策及目标','146 结社自由与集体谈判政策及目标','148 禁止童工、强迫劳动与人口贩运政策及目标'], more:55 },
-    { key:'产品责任', name:'产品和服务安全与质量', status:'part', gaps:3,
-      found:'已有质量体系、产品标签和环保认证的依据；健康安全专项量化绩效、召回程序和 SDS 信息未完整列示。',
-      gapNames:['27 产品健康与安全政策及目标','91 产品安全应急响应与召回程序','92 产品健康与安全外部反馈机制'], more:0 },
-    { key:'数据安全与客户隐私保护', name:'信息安全与客户隐私保护', status:'part', gaps:3,
-      found:'已有信息安全制度、分级风险管理、事件处置和培训；第三方数据保护、保存期限、同意机制、事件数量与认证覆盖仍有缺口。',
-      gapNames:['15 商业道德相关认证','308 信息安全与数据保护政策及目标','317 第三方信息安全尽职调查'], more:5 },
-    { key:'反贪污', name:'反商业贿赂及反贪污', status:'part', gaps:3,
-      found:'已有反腐败制度、监督机构、举报保护和干部培训的列示；定量目标、第三方尽调范围、确认案件数与培训覆盖口径未完整列示。',
-      gapNames:['15 商业道德相关认证','304 反腐败政策及目标','305 利益冲突管理政策及目标'], more:1 },
-    { key:'管治', name:'可持续发展治理', status:'part', gaps:2,
-      found:'已有治理职责、气候目标与进度跟踪的原文依据；管理层薪酬与减排目标进度的关联尚未具体说明。',
-      gapNames:['134 管理层薪酬与减排目标挂钩机制','139 温室气体减排目标进展及审查结果'], more:0 },
-    { key:'利益相关方沟通', name:'利益相关方沟通与重要性评估', status:'full', gaps:0,
-      found:'已有识别、影响与财务重要性评估及矩阵，2025 年延续往年评估结果。',
-      gapNames:[], more:0 },
-    { key:'董事会多元', name:'董事会多元化与独立性', status:'full', gaps:0,
-      found:'已有女性董事占比数据：女性董事 1 人、董事 9 人，占比 11.11%。',
-      gapNames:[], more:0 }
-  ]
-};
-let DIAGNOSIS = (function(){
-  try{ const s = localStorage.getItem('esgDiagnosis.v1'); if(s) return JSON.parse(s); }catch(e){}
-  return DIAGNOSIS_DEMO;
-})();
+/* ---------------- 初步诊断：读取当前填报与核对状态，原生议题联动 ---------------- */
+let DIAGNOSIS = null;
 let gapsOnly = false;
 let diagOpen = false;
-const DG_STATUS = { full:'已完整披露', part:'已部分披露', none:'未披露' };
-function diagOfTopicName(name){   // 议题级映射：诊断议题关键词命中当前标准的议题名
-  if(!DIAGNOSIS) return null;
-  return DIAGNOSIS.topics.find(t=> name.indexOf(t.key)>=0 ) || null;
+const DG_STATUS = { full:'已完整披露', part:'部分披露', none:'未披露', pending:'适用性待确认', na:'无适用指标' };
+function rebuildDiagnosis(){
+  if(typeof DiagnosisEngine === 'undefined') return null;
+  DIAGNOSIS = DiagnosisEngine.build(store, STANDARDS, selectedStds());
+  return DIAGNOSIS;
 }
-function diagGapOfTopicName(name){ const d = diagOfTopicName(name); return (d && d.gaps>0) ? d : null; }
+function diagOfTopicName(name, stdKey){
+  if(!DIAGNOSIS) rebuildDiagnosis();
+  const key = stdKey || activeStd;
+  const s = DIAGNOSIS && DiagnosisEngine.findStandard(DIAGNOSIS, key);
+  if(!s || s.key!==key) return null;
+  return s.topics.find(t=>t.name===name) || null;
+}
+function diagGapOfTopicName(name, stdKey){
+  const d = diagOfTopicName(name, stdKey);
+  return (d && (d.gaps.length>0 || d.pending>0)) ? d : null;
+}
 function renderDiagBar(){
   const bar = document.getElementById('diagBar');
   if(!bar) return;
-  const d = DIAGNOSIS;
-  if(!d){ bar.innerHTML=''; return; }
+  const d = rebuildDiagnosis();
+  if(!d || !d.standards.length){
+    bar.innerHTML = '<div class="diagbar"><span class="dg-tag">初步诊断</span><span class="dg-sum">请先保存至少一项披露标准</span></div>';
+    return;
+  }
+  const o = d.overall;
   let detail = '';
   if(diagOpen){
-    detail = '<div class="diag-detail"><div class="dd-meta">基于 '+d.baseYear+' 年ESG报告</div>'+
-      d.topics.map(t=>
-        '<div class="dd-row">'+
-          '<span class="dd-name">'+esc(t.name)+'</span>'+
-          '<span class="dg-badge dg-'+t.status+'">'+(t.status==='full'?'完整披露':'缺口 '+t.gaps)+'</span>'+
-          (t.gapNames.length? '<span class="dd-gaps">'+t.gapNames.map(g=>'<span class="dp-gap">'+esc(g)+'</span>').join('')+
-            '</span>'
-           : '<span class="dd-ok">无，当前议题已完整披露</span>')+
-        '</div>').join('')+
-      '</div>';
+    detail = '<div class="diag-detail"><div class="dd-meta">'+esc(d.meta.company)+' · '+esc(d.meta.year)+' 年度 · '+esc(d.note)+'</div>'+
+      d.standards.map(s=>
+        '<div class="dd-row"><span class="dd-name">'+esc(shortName(s.key))+'</span>'+
+        '<span class="dd-gaps">'+s.topics.filter(t=>t.gaps.length || t.pending).map(t=>
+          '<span class="dp-gap">'+esc(t.name)+'：缺口 '+t.gaps.length+(t.pending?' · 待确认 '+t.pending:'')+'</span>'
+        ).join('')+'</span></div>'
+      ).join('')+'</div>';
   }
   bar.innerHTML =
     '<div class="diagbar">'+
-    '<span class="dg-tag">初步诊断</span>'+
-    '<span class="dg-sum">识别 '+d.total+' 个关键议题：完整披露 '+d.fullCount+' 个 · <b class="dg-warn">存在缺口 '+(d.total-d.fullCount)+' 个</b></span>'+
+    '<span class="dg-tag">底稿诊断</span>'+
+    '<span class="dg-sum">适用 '+o.applicable+' 项：完整 '+o.full+' · 部分 '+o.part+' · <b class="dg-warn">未披露 '+o.none+'</b>'+
+      (o.pending?' · 待确认 '+o.pending:'')+(o.na?' · 不适用 '+o.na:'')+'</span>'+
     '<span class="dg-act">'+
       '<button class="tool-btn'+(gapsOnly?' dg-on':'')+'" id="btnGaps" onclick="toggleGaps()">'+(gapsOnly?'✕ 取消只看缺口':'◎ 仅看诊断缺口')+'</button>'+
-      '<a class="dg-link" href="diagnosis.html" target="_blank">查看诊断报告 ↗</a>'+
+      '<a class="dg-link" href="diagnosis.html" target="_blank">打开诊断工作台 ↗</a>'+
       '<button class="dg-fold" onclick="toggleDiagDetail()">'+(diagOpen?'收起 ▴':'展开 ▾')+'</button>'+
     '</span></div>'+detail;
 }
@@ -506,7 +486,7 @@ function renderTopicPills(topics){
     const p = document.createElement('span');
     p.className = 'pill' + (t.id===cur ? ' active' : '');
     const dg = diagOfTopicName(t.name);
-    p.innerHTML = esc(t.name) + (dg&&dg.gaps>0?'<span class="dg-badge dg-'+dg.status+'" title="初步诊断：'+DG_STATUS[dg.status]+' · 缺口 '+dg.gaps+' 项">'+dg.gaps+'</span>':'') + '<span class="dot '+topicDot(t, activeStd)+'"></span>';
+    p.innerHTML = esc(t.name) + (dg&&dg.gaps.length>0?'<span class="dg-badge dg-'+dg.status+'" title="底稿诊断：'+DG_STATUS[dg.status]+' · 缺口 '+dg.gaps.length+' 项">'+dg.gaps.length+'</span>':'') + '<span class="dot '+topicDot(t, activeStd)+'"></span>';
     p.onclick = ()=>{ activeTopic=t.id; renderBody(); };
     row.appendChild(p);
   });
@@ -559,8 +539,8 @@ function renderBody(){
       const dp = document.createElement('div');
       dp.className = 'diag-panel';
       dp.innerHTML =
-        '<div class="dp-head"><span class="dp-badge dg-'+dg.status+'">'+DG_STATUS[dg.status]+'</span>初步诊断 · '+esc(dg.name)+'<span class="dp-base">基于 '+DIAGNOSIS.baseYear+' 年报</span></div>'+
-        '<div class="dp-found"><span class="k">识别的结果</span>'+esc(dg.found)+'</div>'+
+        '<div class="dp-head"><span class="dp-badge dg-'+dg.status+'">'+DG_STATUS[dg.status]+'</span>底稿诊断 · '+esc(dg.name)+'<span class="dp-base">'+esc(DIAGNOSIS.meta.year)+' 年度 · 当前填报</span></div>'+
+        '<div class="dp-found"><span class="k">当前结果</span>'+esc(dg.found)+'</div>'+
         '<div class="dp-gaps"><span class="k">需优先补齐</span>'+
           dg.gapNames.map(g=>'<span class="dp-gap">'+esc(g)+'</span>').join('')+
         '</div>';
@@ -589,6 +569,7 @@ function renderBody(){
       const [stCls, stTxt] = statusOf(activeStd, it.code);
       const div = document.createElement('div');
       div.className = 'item';
+      div.id = 'item-' + activeStd + '-' + it.code;
       div.innerHTML =
         '<div class="item-head"><span class="code">'+esc(it.code)+'</span>'+cardTitle(it)+
           '<span class="tag '+tagCls+'">'+tagTxt+'</span>'+
@@ -615,7 +596,7 @@ function renderBody(){
       const dg = diagGapOfTopicName(t.name);
       const ck = viewMode+'|'+activeStd+'#'+ti;
       const off = collapsedTopics.has(ck);
-      html += '<table class="pv batch"><tr class="blk'+(off?' off':'')+'" onclick="toggleBlkRow(this,\''+ck+'\')"><td colspan="6"><span class="blk-arrow">▾</span>'+esc(t.name)+(dg?'<span class="dg-badge dg-'+dg.status+'">诊断缺口 '+dg.gaps+'</span>':'')+'<span class="blk-cnt">'+nums.length+' 项</span>'+deptBatchInline(activeStd, ti, nums)+'</td></tr>';
+      html += '<table class="pv batch"><tr class="blk'+(off?' off':'')+'" onclick="toggleBlkRow(this,\''+ck+'\')"><td colspan="6"><span class="blk-arrow">▾</span>'+esc(t.name)+(dg?'<span class="dg-badge dg-'+dg.status+'">诊断缺口 '+dg.gaps.length+'</span>':'')+'<span class="blk-cnt">'+nums.length+' 项</span>'+deptBatchInline(activeStd, ti, nums)+'</td></tr>';
       nums.forEach(it=>{
         const v = getVal(activeStd, it.code);
         const im = store.itemMeta[vkey(activeStd, it.code)] || {};
@@ -645,7 +626,7 @@ function renderBody(){
     const ck = viewMode+'|'+activeStd+'#'+ti;
     const off = collapsedTopics.has(ck);
     html += '<div class="topic-sec'+(off?' collapsed':'')+'">'+
-      '<div class="blk-title tg-hd" onclick="toggleTopicSec(this,\''+ck+'\')"><span class="tg-arrow">▾</span>'+esc(t.name)+(dg?'<span class="dg-badge dg-'+dg.status+'">诊断缺口 '+dg.gaps+'</span>':'')+'<span class="blk-cnt">'+txts.length+' 项</span>'+deptBatchInline(activeStd, ti, txts)+'</div>'+
+      '<div class="blk-title tg-hd" onclick="toggleTopicSec(this,\''+ck+'\')"><span class="tg-arrow">▾</span>'+esc(t.name)+(dg?'<span class="dg-badge dg-'+dg.status+'">诊断缺口 '+dg.gaps.length+'</span>':'')+'<span class="blk-cnt">'+txts.length+' 项</span>'+deptBatchInline(activeStd, ti, txts)+'</div>'+
       '<div class="tg-body">';
     txts.forEach(it=>{
       const [tc, tt] = typeInfo(it.type);
@@ -1180,6 +1161,26 @@ applyMetaFold();
 renderOffices();
 renderDepts();
 bindChecks();
-activeStd = STD_ORDER.find(k=>store.stdSel.includes(k)) || null;
+const deepParams = new URLSearchParams(location.search);
+const deepStd = deepParams.get('std') || '';
+const deepCode = deepParams.get('code') || '';
+activeStd = (deepStd && store.stdSel.includes(deepStd))
+  ? deepStd
+  : (STD_ORDER.find(k=>store.stdSel.includes(k)) || null);
+if(deepCode && STANDARDS[deepStd]){
+  const targetTopic = STANDARDS[deepStd].topics.find(t=>t.items.some(it=>it.code===deepCode));
+  if(targetTopic){ activeTopic = targetTopic.id; viewMode = 'topic'; }
+}
+if(deepParams.get('gaps')==='1') gapsOnly = true;
 renderStdGate();
 render();
+if(deepCode){
+  setTimeout(()=>{
+    const target = document.getElementById('item-' + deepStd + '-' + deepCode);
+    if(target){
+      target.scrollIntoView({ behavior:'smooth', block:'center' });
+      target.classList.add('diag-focus');
+      setTimeout(()=>target.classList.remove('diag-focus'), 2600);
+    }
+  }, 120);
+}
