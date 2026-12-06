@@ -12,19 +12,18 @@ function loadStore(){
     if(s && s.years) return s;
   }catch(e){}
   return {
+    schemaVersion: 2,
     meta: { year: String(new Date().getFullYear()) },
     stdSel: ['hkex'],
     ratingSel: [],
-    offices: [
-      { place:'北京', area:'3217.94', people:'424', note:'' },
-      { place:'广州', area:'30', people:'8', note:'' },
-      { place:'贵阳', area:'1447', people:'25', note:'' }
-    ],
-    years: {},   // { '2025': { values: { 'hkex:H2': {v:'', t:''} } } }
+    offices: [],   // 正式项目默认空白；演示数据只通过测试种子或导入进入
+    years: {},   // { '2025': { values: { 'hkex:H2': {v:'', t:''} }, facts:{} } }
     flags: {}    // 待复核标记 { '2025:hkex:H2': true }
   };
 }
 let store = loadStore();
+store.schemaVersion = 2;
+if(!Array.isArray(store.offices)) store.offices = [];
 /* 结构迁移：部门清单 + 指标级归口/来源（项目级、跨年度稳定，免年年重填） */
 if(!store.depts) store.depts = [];
 if(!store.itemMeta) store.itemMeta = {};
@@ -38,13 +37,25 @@ function save(){
 }
 function yearData(y){
   y = y || store.meta.year || '2025';
+  if(typeof FactEngine !== 'undefined') return FactEngine.yearData(store, y);
   if(!store.years[y]) store.years[y] = { values:{} };
-  if(!store.years[y].details) store.years[y].details = {};   // 明细台账 { 'std:code': [{name,val,unit,note}] }
+  if(!store.years[y].details) store.years[y].details = {};
   return store.years[y];
 }
 const vkey = (std, code) => std + ':' + code;
 function getVal(std, code, y){
-  return (yearData(y).values[vkey(std, code)]) || {};
+  const year = y || store.meta.year || '2025';
+  return typeof FactEngine !== 'undefined'
+    ? FactEngine.effectiveValue(store, std, code, year)
+    : (yearData(year).values[vkey(std, code)] || {});
+}
+function effectiveItemMeta(std, code, y){
+  return typeof FactEngine !== 'undefined'
+    ? FactEngine.effectiveMeta(store, std, code, y || store.meta.year)
+    : (store.itemMeta[vkey(std, code)] || {});
+}
+function factLink(std, code, y){
+  return typeof FactEngine !== 'undefined' ? FactEngine.linkInfo(store, std, code, y || store.meta.year) : null;
 }
 function isFilled(v){ return !!((v.v && String(v.v).trim()) || (v.t && String(v.t).trim())); }
 function flagKey(std, code){ return (store.meta.year||'') + ':' + std + ':' + code; }
@@ -65,11 +76,13 @@ window.onSrc = function(std, code, field, el){
   save();
 };
 function srcLineHtml(std, code){
-  const m = store.itemMeta[vkey(std, code)] || {};
+  const local = store.itemMeta[vkey(std, code)] || {}, m = effectiveItemMeta(std, code);
   const id = std + "','" + code;
+  const linked = m.link && m.link.active;
   return '<div class="src-line"><span class="k">归口 / 来源</span>'+
-    '<select class="select" title="责任部门（在基本信息 · 部门清单中维护）" onchange="onSrc(\''+id+'\',\'dept\',this)">'+deptOptionsHtml(m.dept||'')+'</select>'+
-    '<input class="input" placeholder="证据来源说明：例 取自HR花名册 / 财务总账；协同部门可写在这里" value="'+esc(m.src||'')+'" oninput="onSrc(\''+id+'\',\'src\',this)"></div>';
+    '<select class="select" title="责任部门（在基本信息 · 部门清单中维护）" onchange="onSrc(\''+id+'\',\'dept\',this)">'+deptOptionsHtml(local.dept||m.dept||'')+'</select>'+
+    '<input class="input" placeholder="'+esc(linked&&m.src ? '留空则沿用同源来源：'+m.src : '证据来源说明：例 取自HR花名册 / 财务总账；协同部门可写在这里')+'" value="'+esc(local.src||'')+'" oninput="onSrc(\''+id+'\',\'src\',this)"></div>'+
+    (linked ? '<div class="fact-source-note">同源来源：'+esc(m.src||'待补')+(m.fact&&m.fact.scope?' · 范围：'+esc(m.fact.scope):'')+'</div>' : '');
 }
 window.applyTopicDept = function(std, codesCsv, selId){
   const v = document.getElementById(selId).value;
@@ -89,7 +102,14 @@ function deptBatchInline(std, ti, items){
 
 /* ---------------- 明细台账（自下而上：拆解 → 自动汇总 → 勾稽） ---------------- */
 function detailRows(std, code, y){
-  return yearData(y).details[vkey(std, code)] || null;
+  const year = y || store.meta.year, own = yearData(year).details[vkey(std, code)];
+  if(own) return own;
+  const li = factLink(std, code, year);
+  if(li && li.active && typeof FactEngine !== 'undefined'){
+    const f = FactEngine.fact(store, li.mapping.factId, year);
+    return f.detailFrom ? (yearData(year).details[f.detailFrom] || null) : null;
+  }
+  return null;
 }
 function hasDetails(std, code){ const r = detailRows(std, code); return !!(r && r.length); }
 function detailSum(std, code){
@@ -105,9 +125,15 @@ function detailSum(std, code){
 function syncDetailSum(std, code){
   const s = detailSum(std, code);
   if(s===null) return;
-  const k = vkey(std, code), yd = yearData();
-  if(!yd.values[k]) yd.values[k] = {};
-  yd.values[k].v = String(s);
+  const k = vkey(std, code), yd = yearData(), li = factLink(std, code);
+  if(li && li.active){
+    const f = FactEngine.fact(store, li.mapping.factId, store.meta.year);
+    f.v = String(s);
+    if(!f.detailFrom) f.detailFrom = k;
+  }else{
+    if(!yd.values[k]) yd.values[k] = {};
+    yd.values[k].v = String(s);
+  }
   save();
   const inp = document.querySelector('[data-in="'+std+':'+code+'"]');
   if(inp) inp.value = String(s);
@@ -127,7 +153,8 @@ function numOr(v){
   return isNaN(n) ? s : n;
 }
 window.detailAdd = function(std, code){
-  const yd = yearData(), k = vkey(std, code);
+  const yd = yearData(), k = vkey(std, code), li = factLink(std, code);
+  if(li && li.active) FactEngine.fact(store, li.mapping.factId, store.meta.year).detailFrom = k;
   if(!yd.details[k]) yd.details[k] = [];
   yd.details[k].push({ name:'', val:'', unit:'', note:'' });
   save(); renderBody();
@@ -232,8 +259,24 @@ function metaHtml(it){
 }
 
 /* ---------------- 指标值读写（供内联事件调用） ---------------- */
+window.detachFact = function(std, code){
+  FactEngine.setLink(store, std, code, store.meta.year, 'detach');
+  save(); renderBody();
+};
+window.confirmFactLink = function(std, code){
+  const li = factLink(std, code), local = yearData().values[vkey(std,code)] || {};
+  const f = FactEngine.fact(store, li.mapping.factId, store.meta.year);
+  if(!String(f.v||'').trim()){ alert('请先在「同源数据中心」填写该源事实的数值'); return; }
+  if(String(local.v||'').trim() && String(local.v).trim()!==String(f.v).trim() &&
+    !confirm('本指标已有不同数值。重新引用后将以源事实值为准。是否继续？')) return;
+  FactEngine.setLink(store, std, code, store.meta.year, 'confirm');
+  store.flags[flagKey(std,code)] = true;
+  if(store.checked) delete store.checked[flagKey(std,code)];
+  save(); renderBody(); refreshProgress();
+};
 window.onVal = function(std, code, field, el){
-  const k = vkey(std, code), yd = yearData();
+  const k = vkey(std, code), yd = yearData(), li = factLink(std, code);
+  if(li && li.active) FactEngine.setLink(store, std, code, store.meta.year, 'detach');
   if(!yd.values[k]) yd.values[k] = {};
   yd.values[k][field] = el.value;
   save();
@@ -254,7 +297,8 @@ window.applyPrev = function(std, code){
   const prevY = String(parseInt(store.meta.year) - 1);
   const prev = getVal(std, code, prevY);
   if(!prev.v) return;
-  const k = vkey(std, code), yd = yearData();
+  const k = vkey(std, code), yd = yearData(), li = factLink(std, code);
+  if(li && li.active) FactEngine.setLink(store, std, code, store.meta.year, 'detach');
   if(!yd.values[k]) yd.values[k] = {};
   yd.values[k].v = prev.v;
   save();
@@ -273,7 +317,9 @@ function findItem(std, code){
 function statusOf(std, code){
   if(store.checked && store.checked[flagKey(std, code)]) return ['st-ok','已核对'];
   if(store.flags[flagKey(std, code)]) return ['st-check','待复核'];
-  return isFilled(getVal(std, code)) ? ['st-done','已填'] : ['st-todo','未填'];
+  const v = getVal(std, code);
+  if(v._factId && isFilled(v)) return ['st-check','待复核'];
+  return isFilled(v) ? ['st-done','已填'] : ['st-todo','未填'];
 }
 function refreshStatus(std, code){
   const el = document.querySelector('[data-st="'+std+':'+code+'"]');
@@ -319,7 +365,7 @@ function renderDeptDash(){
   const stat = {};
   const unassigned = [];
   sel.forEach(k=>STANDARDS[k].topics.forEach(t=>t.items.forEach(it=>{
-    const im = store.itemMeta[vkey(k, it.code)] || {};
+    const im = effectiveItemMeta(k,it.code);
     const d = (im.dept||'').trim() || '未指定部门';
     if(!stat[d]) stat[d] = { total:0, filled:0, checked:0 };
     stat[d].total++;
@@ -346,18 +392,34 @@ function topicDot(t, stdKey){
 }
 
 /* ---------------- 输入区渲染 ---------------- */
+function factBadgeHtml(std, code, v){
+  const li = factLink(std, code);
+  if(!li) return '';
+  if(li.active){
+    return '<div class="fact-link-badge linked">⌘ 引用源事实「'+esc(FactEngine.DEF_MAP[li.mapping.factId].name)+'」· '+(li.mapping.mode==='pending'?'已确认复用':'精确复用')+
+      ' <button type="button" onclick="detachFact(\''+std+"','"+code+'\')">脱离引用</button></div>'+
+      (v._factError?'<div class="fact-link-badge conflict">⚠ '+esc(v._factError)+'</div>':'');
+  }
+  if(li.mapping.mode==='pending' && !li.detached){
+    return '<div class="fact-link-badge pending">名称相近但口径需确认；不会自动带值。 <button type="button" onclick="confirmFactLink(\''+std+"','"+code+'\')">确认并引用</button></div>';
+  }
+  if(li.detached) return '<div class="fact-link-badge">已保留本指标独立值。 <button type="button" onclick="confirmFactLink(\''+std+"','"+code+'\')">重新引用源事实</button></div>';
+  return '';
+}
 function inputFor(std, it){
   const v = getVal(std, it.code);
-  const id = std + "','" + it.code;
-  const locked = hasDetails(std, it.code);
+  const id = std + "','" + it.code, li = factLink(std, it.code);
+  const linked = !!(li && li.active && !v._factError), detailLocked = hasDetails(std, it.code);
+  const locked = detailLocked || linked;
+  const lockTitle = detailLocked ? '由明细台账自动汇总，请在下方明细台账中修改' : '当前值引用同源数据中心；如需单独修改请先脱离引用';
   const numInput = ph=>'<input class="input'+(locked?' dt-locked':'')+'" data-in="'+std+':'+it.code+'"'+
-    (locked?' readonly title="由明细台账自动汇总，请在下方明细台账中修改"':'')+
+    (locked?' readonly title="'+lockTitle+'"':'')+
     ' placeholder="'+ph+'" value="'+esc(v.v||'')+'" oninput="onVal(\''+id+'\',\'v\',this)">';
   if(it.type==='num')
-    return '<div class="input-line">'+numInput('填写汇总数值')+'<span class="unit">'+esc(it.unit||'')+'</span></div>'+detailsHtml(std, it);
+    return factBadgeHtml(std,it.code,v)+'<div class="input-line">'+numInput('填写汇总数值')+'<span class="unit">'+esc(it.unit||'')+'</span></div>'+detailsHtml(std, it);
   if(it.type==='text')
     return '<textarea class="ta" data-in="'+std+':'+it.code+'" placeholder="填写汇总后的定性描述（可粘贴要点，系统不做字数限制）" oninput="onVal(\''+id+'\',\'t\',this)">'+esc(v.t||'')+'</textarea>';
-  return '<div class="input-line">'+numInput('定量部分：填写汇总数值')+'<span class="unit">'+esc(it.unit||'')+'</span></div>'+
+  return factBadgeHtml(std,it.code,v)+'<div class="input-line">'+numInput('定量部分：填写汇总数值')+'<span class="unit">'+esc(it.unit||'')+'</span></div>'+
          '<textarea class="ta" data-in-t="'+std+':'+it.code+'" placeholder="定性部分：填写文字描述" oninput="onVal(\''+id+'\',\'t\',this)">'+esc(v.t||'')+'</textarea>'+
          detailsHtml(std, it);
 }
@@ -400,7 +462,7 @@ window.toggleTopicSec = function(hd, key){
 let DIAGNOSIS = null;
 let gapsOnly = false;
 let diagOpen = false;
-const DG_STATUS = { full:'已完整披露', part:'部分披露', none:'未披露', pending:'适用性待确认', na:'无适用指标' };
+const DG_STATUS = { full:'资料齐备', part:'资料待补', none:'未收资', pending:'适用性待确认', na:'无适用指标' };
 function rebuildDiagnosis(){
   if(typeof DiagnosisEngine === 'undefined') return null;
   DIAGNOSIS = DiagnosisEngine.build(store, STANDARDS, selectedStds());
@@ -439,7 +501,7 @@ function renderDiagBar(){
   bar.innerHTML =
     '<div class="diagbar">'+
     '<span class="dg-tag">底稿诊断</span>'+
-    '<span class="dg-sum">适用 '+o.applicable+' 项：完整 '+o.full+' · 部分 '+o.part+' · <b class="dg-warn">未披露 '+o.none+'</b>'+
+    '<span class="dg-sum">适用 '+o.applicable+' 项：资料齐备 '+o.full+' · 资料待补 '+o.part+' · <b class="dg-warn">未收资 '+o.none+'</b>'+
       (o.pending?' · 待确认 '+o.pending:'')+(o.na?' · 不适用 '+o.na:'')+'</span>'+
     '<span class="dg-act">'+
       '<button class="tool-btn'+(gapsOnly?' dg-on':'')+'" id="btnGaps" onclick="toggleGaps()">'+(gapsOnly?'✕ 取消只看缺口':'◎ 仅看诊断缺口')+'</button>'+
@@ -654,16 +716,17 @@ function renderBody(){
       const off = collapsedTopics.has(ck);
       html += '<table class="pv batch"><tr class="blk'+(off?' off':'')+'" onclick="toggleBlkRow(this,\''+ck+'\')"><td colspan="6"><span class="blk-arrow">▾</span>'+esc(t.name)+(dg?'<span class="dg-badge dg-'+dg.status+'">诊断缺口 '+dg.gaps.length+'</span>':'')+'<span class="blk-cnt">'+nums.length+' 项</span>'+deptBatchInline(activeStd, ti, nums)+'</td></tr>';
       nums.forEach(it=>{
-        const v = getVal(activeStd, it.code);
-        const im = store.itemMeta[vkey(activeStd, it.code)] || {};
+        const v = getVal(activeStd, it.code), li = factLink(activeStd, it.code);
+        const im = store.itemMeta[vkey(activeStd, it.code)] || {}, em = effectiveItemMeta(activeStd,it.code);
         const uses = RATING_MAP[activeStd+':'+it.code] || [];
+        const locked = hasDetails(activeStd,it.code)||(li&&li.active&&!v._factError);
         html += '<tr'+(off?' style="display:none"':'')+'><td class="c-code">'+esc(it.code)+'</td>'+
-          '<td>'+(it.name?'<b>'+esc(it.name)+'</b>　':'')+esc(it.req)+'</td>'+
+          '<td>'+(it.name?'<b>'+esc(it.name)+'</b>　':'')+esc(it.req)+(li&&li.active?'<div class="fact-inline">⌘ '+esc(FactEngine.DEF_MAP[li.mapping.factId].name)+'</div>':'')+'</td>'+
           '<td class="c-unit">'+esc(it.unit||'')+'</td>'+
-          '<td><input class="input'+(hasDetails(activeStd, it.code)?' dt-locked':'')+'" data-in="'+activeStd+':'+it.code+'"'+(hasDetails(activeStd, it.code)?' readonly title="由明细台账自动汇总（明细在「按议题区块」视图维护）"':'')+' placeholder="汇总数值" value="'+esc(v.v||'')+'" oninput="onVal(\''+activeStd+"','"+it.code+'\',\'v\',this)"></td>'+
+          '<td><input class="input'+(locked?' dt-locked':'')+'" data-in="'+activeStd+':'+it.code+'"'+(locked?' readonly title="由明细或同源数据中心提供；请在按议题区块视图管理引用"':'')+' placeholder="汇总数值" value="'+esc(v.v||'')+'" oninput="onVal(\''+activeStd+"','"+it.code+'\',\'v\',this)"></td>'+
           '<td class="c-use">'+(uses.length?uses.join(' · '):'—')+'</td>'+
-          '<td class="c-src"><select class="select" onchange="onSrc(\''+activeStd+"','"+it.code+'\',\'dept\',this)">'+deptOptionsHtml(im.dept||'')+'</select>'+
-          '<input class="input" placeholder="来源说明" value="'+esc(im.src||'')+'" oninput="onSrc(\''+activeStd+"','"+it.code+'\',\'src\',this)"></td></tr>';
+          '<td class="c-src"><select class="select" onchange="onSrc(\''+activeStd+"','"+it.code+'\',\'dept\',this)">'+deptOptionsHtml(im.dept||em.dept||'')+'</select>'+
+          '<input class="input" placeholder="来源说明" value="'+esc(im.src||em.src||'')+'" oninput="onSrc(\''+activeStd+"','"+it.code+'\',\'src\',this)"></td></tr>';
       });
       html += '</table>';
     });
@@ -761,11 +824,60 @@ function renderPreview(sel){
     html += '<h3 class="pv-h">评级准备度 <span class="pv-sub">只读校验 · 不产生额外填报任务</span></h3>'+
       '<table class="pv"><tr><th style="width:130px">评级标准</th><th>可复用的已填数据</th><th>缺口与处理方式</th></tr>'+rtrs+'</table>';
   }
-  html += '<div class="note" style="margin-top:12px">评级标准不作为填报入口：同源指标自动复用；个别缺口集中在选填的「评级补充信息」池；排放密度、流失率等比率类指标可按已填数据自动计算。</div>';
+  html += '<div class="note" style="margin-top:12px">评级标准不作为填报入口：试点同源指标按口径复用；个别缺口集中在选填的「评级补充信息」池；排放密度、流失率等比率类指标可按已填数据自动计算。</div>';
   list.innerHTML = html;
 }
 
-function render(){ renderTabs(); renderBody(); updateBackupHint(); }
+/* ---------------- R1 同源数据中心 ---------------- */
+let factRefreshTimer = null;
+window.toggleFactCenter = function(){
+  const el = document.getElementById('factCenter');
+  if(!el) return;
+  const show = el.style.display !== 'block';
+  el.style.display = show ? 'block' : 'none';
+  if(show) renderFactCenter();
+};
+window.onFact = function(factId, field, el){
+  const f = FactEngine.fact(store, factId, store.meta.year);
+  f[field] = el.value;
+  save();
+  clearTimeout(factRefreshTimer);
+  factRefreshTimer = setTimeout(()=>{ renderBody(); }, 300);
+};
+function renderFactCenter(){
+  const box = document.getElementById('factCenter');
+  if(!box || box.style.display!=='block' || typeof FactEngine==='undefined') return;
+  FactEngine.migrate(store, store.meta.year);
+  const yd = yearData();
+  const conflicts = (yd.factConflicts||[]).map(c=>'<div class="fact-conflict"><b>⚠ '+esc(FactEngine.DEF_MAP[c.factId].name)+' 存在既有不同值，未自动合并：</b>'+
+    c.values.map(v=>esc(v.key+' = '+v.value)).join('；')+'。请人工核对后在源事实中确定唯一值，再逐项处理引用。</div>').join('');
+  const cards = FactEngine.DEFS.map(d=>{
+    const f = FactEngine.fact(store,d.id,store.meta.year);
+    const links = FactEngine.mappingsFor(d.id).map(l=>{
+      const it = findItem(l.std,l.code) || {}, li = factLink(l.std,l.code);
+      const state = li.active ? (l.mode==='pending'?'已确认引用':'引用中') : li.detached ? '已脱离' : l.mode==='pending' ? '待确认' : '保留独立值';
+      return '<div class="fact-map-row"><span><b>'+esc(l.std+':'+l.code)+'</b> '+esc(it.name||'')+'</span>'+
+        '<span class="fact-mode '+l.mode+'">'+(l.mode==='exact'?'精确复用':'待确认')+' · '+state+'</span>'+
+        (!li.active?'<button class="tool-btn" onclick="confirmFactLink(\''+l.std+"','"+l.code+'\');renderFactCenter()">引用</button>':'<button class="tool-btn" onclick="detachFact(\''+l.std+"','"+l.code+'\');renderFactCenter()">脱离</button>')+'</div>';
+    }).join('');
+    return '<article class="fact-card" data-fact="'+d.id+'">'+
+      '<div class="fact-card-head"><div><h3>'+esc(d.name)+'</h3><p>'+esc(d.basis)+'</p></div><span class="fact-count">'+FactEngine.mappingsFor(d.id).length+' 个链接</span></div>'+
+      '<div class="fact-grid">'+
+      '<label>汇总数值<input class="input" value="'+esc(f.v||'')+'" oninput="onFact(\''+d.id+'\',\'v\',this)"></label>'+
+      '<label>单位<input class="input" value="'+esc(f.unit||'')+'" oninput="onFact(\''+d.id+'\',\'unit\',this)"></label>'+
+      '<label class="wide">统计范围<input class="input" value="'+esc(f.scope||'')+'" placeholder="默认沿用基本信息，可按源事实细化" oninput="onFact(\''+d.id+'\',\'scope\',this)"></label>'+
+      '<label class="wide">核算边界<textarea class="ta" oninput="onFact(\''+d.id+'\',\'boundary\',this)">'+esc(f.boundary||'')+'</textarea></label>'+
+      '<label class="wide">换算过程<textarea class="ta" placeholder="例：外购电 kWh × 折标系数 ÷ 1000；无换算则注明原始披露值" oninput="onFact(\''+d.id+'\',\'conversion\',this)">'+esc(f.conversion||'')+'</textarea></label>'+
+      '<label class="wide">证据来源<input class="input" value="'+esc(f.source||'')+'" placeholder="报告、台账、财务系统或部门汇总表" oninput="onFact(\''+d.id+'\',\'source\',this)"></label>'+
+      '</div><details class="fact-links"><summary>查看标准引用与口径确认</summary>'+links+'</details></article>';
+  }).join('');
+  box.innerHTML = '<div class="fact-head"><div><h2>同源数据中心 <span>13 个源事实 · 28 个试点链接</span></h2>'+
+    '<p>一次采集，多标准引用。数值与文字分开；单位不一致不自动带值；复用值默认待复核，不能自动变成“已核对”。</p></div>'+
+    '<button class="tool-btn" onclick="toggleFactCenter()">收起</button></div>'+conflicts+
+    '<div class="fact-legend"><span><i class="exact"></i>精确复用：口径一致</span><span><i class="pending"></i>待确认：须人工确认</span><span>当前年度：'+esc(store.meta.year)+'</span></div>'+cards;
+}
+
+function render(){ renderTabs(); renderBody(); updateBackupHint(); renderFactCenter(); }
 
 /* ---------------- 基本信息绑定 ---------------- */
 const META_FIELDS = ['year','scope','company','gics','stockName','stockCode','biz'];
@@ -913,7 +1025,7 @@ function bindChecks(){
 }
 
 /* ---------------- Excel 导出 / 导入 ---------------- */
-const XLSX_HEADERS = ['标准','编号','维度/议题','一级指标','二级指标','指标名称','性质','单位','披露要求','定量值','定性内容'];
+const XLSX_HEADERS = ['标准','编号','维度/议题','一级指标','二级指标','指标名称','性质','单位','披露要求','定量值','定性内容','数据方式','源事实','统计范围','核算边界','换算过程','有效来源'];
 
 window.exportExcel = function(){
   if(typeof XLSX === 'undefined'){ alert('Excel 组件未加载：请确认 vendor/xlsx.full.min.js 存在'); return; }
@@ -927,12 +1039,13 @@ window.exportExcel = function(){
   sel.forEach(k=>{
     const rows = [XLSX_HEADERS];
     STANDARDS[k].topics.forEach(t=>t.items.forEach(it=>{
-      const v = getVal(k, it.code);
+      const v = getVal(k, it.code), em = effectiveItemMeta(k,it.code);
       rows.push([shortName(k), it.code, t.name, it.g||'', it.lv2||'', it.name||'',
-        typeInfo(it.type)[1], it.unit||'', it.req||'', numOr(v.v), v.t||'']);
+        typeInfo(it.type)[1], it.unit||'', it.req||'', numOr(v.v), v.t||'',
+        v._factId?'同源引用':'本指标填报',v._factName||'',v._factScope||'',v._factBoundary||'',v._factConversion||'',em.src||'']);
     }));
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{wch:14},{wch:8},{wch:18},{wch:14},{wch:14},{wch:26},{wch:10},{wch:12},{wch:50},{wch:14},{wch:40}];
+    ws['!cols'] = [{wch:14},{wch:8},{wch:18},{wch:14},{wch:14},{wch:26},{wch:10},{wch:12},{wch:50},{wch:14},{wch:40},{wch:12},{wch:26},{wch:30},{wch:40},{wch:40},{wch:34}];
     XLSX.utils.book_append_sheet(wb, ws, shortName(k).replace(/[\\\/\?\*\[\]]/g,'').slice(0,28));
   });
   touchExport();
@@ -970,6 +1083,10 @@ function importWb(wb){
         }
       }
       writes.forEach(([field, txt])=>{
+        const li = factLink(std, code), current = getVal(std, code);
+        if(li && li.active && String(current[field]||'').trim()!==txt){
+          FactEngine.setLink(store, std, code, store.meta.year, 'detach');
+        }
         if(!yd.values[k]) yd.values[k] = {};
         const old = yd.values[k][field];
         if(old && String(old).trim() && String(old).trim()!==txt){
@@ -1037,26 +1154,27 @@ window.exportDataTable = function(){
   const safeName = s=>String(s).replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28);
 
   sel.forEach(k=>{
-    const rows = [['议题','编号','指标名称','单位','本期值','上期值','同比%','责任部门','来源说明','状态','明细构成']];
+    const rows = [['议题','编号','指标名称','单位','本期值','上期值','同比%','责任部门','来源说明','状态','明细构成','数据方式','源事实','统计范围','核算边界','换算过程']];
     STANDARDS[k].topics.forEach(t=>t.items.forEach(it=>{
       if(it.type==='text') return;
       const v = getVal(k, it.code), pv = getVal(k, it.code, prevY);
-      const im = store.itemMeta[vkey(k, it.code)] || {};
+      const im = effectiveItemMeta(k,it.code);
       let yoy = '';
       const pn = parseFloat((pv.v||'').replace(/,/g,'')), cn = parseFloat((v.v||'').replace(/,/g,''));
       if(!isNaN(pn) && !isNaN(cn) && pn!==0) yoy = +((cn-pn)/pn*100).toFixed(1);
       const dts = detailRows(k, it.code) || [];
       const dtTxt = dts.length ? dts.map(d=>(d.name||'未命名子项')+': '+(d.val||'')).join('；') : '';
-      rows.push([t.name, it.code, it.name||'', it.unit||'', numOr(v.v), numOr(pv.v), yoy, im.dept||'', im.src||'', statusOf(k, it.code)[1], dtTxt]);
+      rows.push([t.name, it.code, it.name||'', it.unit||'', numOr(v.v), numOr(pv.v), yoy, im.dept||'', im.src||'', statusOf(k, it.code)[1], dtTxt,
+        v._factId?'同源引用':'本指标填报',v._factName||'',v._factScope||'',v._factBoundary||'',v._factConversion||'']);
     }));
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{wch:16},{wch:8},{wch:24},{wch:12},{wch:14},{wch:14},{wch:8},{wch:14},{wch:34},{wch:8},{wch:40}];
+    ws['!cols'] = [{wch:16},{wch:8},{wch:24},{wch:12},{wch:14},{wch:14},{wch:8},{wch:14},{wch:34},{wch:8},{wch:40},{wch:12},{wch:26},{wch:30},{wch:40},{wch:40}];
     XLSX.utils.book_append_sheet(wb, ws, safeName(shortName(k)+'数据表'));
   });
 
   const byDept = {};
   sel.forEach(k=>STANDARDS[k].topics.forEach(t=>t.items.forEach(it=>{
-    const im = store.itemMeta[vkey(k, it.code)] || {};
+    const im = effectiveItemMeta(k,it.code);
     const d = (im.dept||'').trim() || '未指定部门';
     if(!byDept[d]) byDept[d] = [];
     const v = getVal(k, it.code), pv = getVal(k, it.code, prevY);
@@ -1112,7 +1230,7 @@ window.exportWord = async function(){
     STANDARDS[k].topics.forEach(t=>{
       body.push(H(t.name, HeadingLevel.HEADING_2));
       t.items.forEach(it=>{
-        const v = getVal(k, it.code), im = store.itemMeta[vkey(k, it.code)] || {};
+        const v = getVal(k, it.code), im = effectiveItemMeta(k,it.code);
         const filled = isFilled(v), st = statusOf(k, it.code)[1];
         body.push(H(it.code + (it.name ? ' ' + it.name : ''), HeadingLevel.HEADING_3));
         body.push(P('披露要求：', it.req));
@@ -1129,6 +1247,11 @@ window.exportWord = async function(){
             dts.forEach(d=>body.push(new Paragraph({ spacing:{ after:40 }, indent:{ left:420 },
               children:[new TextRun('· ' + (d.name||'未命名子项') + '：' + (d.val||'') + (d.unit ? ' ' + d.unit : '') + (d.note ? '（' + d.note + '）' : ''))] })));
           }
+        }
+        if(v._factId){
+          body.push(P('同源引用：', v._factName + ' ｜ 统计范围：' + (v._factScope||'未注明')));
+          body.push(P('核算边界：', v._factBoundary||'未注明'));
+          body.push(P('换算过程：', v._factConversion||'无额外换算／未注明'));
         }
         body.push(P('归口 / 来源 / 状态：',
           (im.dept||'未指定部门') + ' ｜ ' + (im.src||'未注明来源') + ' ｜ ' + st));
@@ -1153,27 +1276,58 @@ function downloadBlob(blob, filename){
   setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
 }
 
-/* ---------------- 备份提醒：数据只在本浏览器 localStorage，导出即备份 ---------------- */
+/* ---------------- 完整项目备份：只有 JSON 能恢复全部工作状态 ---------------- */
 function touchExport(){
   store.ui = store.ui || {};
   store.ui.lastExport = Date.now();
   save();
-  updateBackupHint();
 }
+function touchBackup(){
+  store.ui = store.ui || {};
+  store.ui.lastBackup = Date.now();
+  save(); updateBackupHint();
+}
+window.exportProject = function(){
+  touchBackup();
+  const payload = { product:'ESG-disclosure', schemaVersion:2, exportedAt:new Date().toISOString(), store:store };
+  downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),
+    'ESG完整项目_'+(store.meta.company||'未命名')+'_'+(store.meta.year||'')+'.json');
+};
+window.restoreProject = function(input){
+  const f = input.files && input.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e=>{
+    try{
+      const parsed = JSON.parse(e.target.result);
+      const restored = parsed.store || parsed;
+      if(!restored || typeof restored!=='object' || !restored.meta || !restored.years || !Array.isArray(restored.stdSel)){
+        throw new Error('不是有效的 ESG 完整项目备份');
+      }
+      if(parsed.schemaVersion && Number(parsed.schemaVersion)>2) throw new Error('备份版本高于当前工具，请先升级工具');
+      if(!confirm('恢复将替换当前浏览器中的整个项目，包括各年度数值、明细、核对状态、诊断复核和设置。建议先导出当前项目备份。是否继续？')) return;
+      restored.schemaVersion = 2;
+      localStorage.setItem(LS_KEY, JSON.stringify(restored));
+      alert('完整项目已恢复，页面将重新载入。');
+      location.reload();
+    }catch(err){ alert('恢复失败：'+err.message); }
+    finally{ input.value=''; }
+  };
+  rd.readAsText(f,'utf-8');
+};
 function updateBackupHint(){
   const el = document.getElementById('backupHint');
   if(!el) return;
-  const ts = store.ui && store.ui.lastExport;
+  const ts = store.ui && store.ui.lastBackup;
   if(!ts){
-    el.textContent = '尚未导出备份 · 数据仅存于本浏览器';
+    el.textContent = '尚未完整备份 · Excel／Word 不等于项目备份';
     el.className = 'backup-hint stale';
     return;
   }
   const days = Math.floor((Date.now() - ts) / 86400000);
   const d = new Date(ts);
-  const label = '上次备份 ' + (d.getMonth()+1) + '月' + d.getDate() + '日';
+  const label = '完整备份 ' + (d.getMonth()+1) + '月' + d.getDate() + '日';
   if(days >= 7){
-    el.textContent = label + ' · 已 ' + days + ' 天未备份，建议导出';
+    el.textContent = label + ' · 已 ' + days + ' 天未备份';
     el.className = 'backup-hint stale';
   }else{
     el.textContent = label;
@@ -1184,6 +1338,10 @@ function updateBackupHint(){
 document.getElementById('btnExport').addEventListener('click', exportExcel);
 document.getElementById('btnExportData').addEventListener('click', exportDataTable);
 document.getElementById('btnExportWord').addEventListener('click', exportWord);
+document.getElementById('btnBackup').addEventListener('click', exportProject);
+document.getElementById('btnRestore').addEventListener('click', ()=>document.getElementById('restoreInput').click());
+document.getElementById('restoreInput').addEventListener('change', function(){ restoreProject(this); });
+document.getElementById('btnFactCenter').addEventListener('click', toggleFactCenter);
 document.getElementById('btnImport').addEventListener('click', ()=>document.getElementById('fileInput').click());
 document.getElementById('fileInput').addEventListener('change', function(){ importExcel(this); });
 document.getElementById('btnDeptDash').addEventListener('click', toggleDeptDash);
