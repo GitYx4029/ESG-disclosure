@@ -52,9 +52,9 @@
     box.innerHTML = result.standards.map(s=>
       '<button class="std-summary'+(s.key===state.std?' active':'')+'" data-std="'+esc(s.key)+'">'+
         '<div class="ss-name">'+esc(s.name)+'</div>'+
-        '<div class="ss-rate">'+(s.pending ? '暂缓' : pct(s.rate))+' <small>披露完备度</small></div>'+
-        '<div class="ss-counts">适用 '+s.applicable+' 项 · 折算 '+s.score+' / '+s.applicable+'</div>'+
-        '<div class="ss-counts">完整 '+s.full+' · 部分 '+s.part+' · 未披露 '+s.none+'</div>'+
+        '<div class="ss-rate">'+(s.pending ? '暂缓' : pct(s.rate))+' <small>收资齐备度</small></div>'+
+        '<div class="ss-counts">适用 '+s.applicable+' 项 · 等权工作底稿折算 '+s.score+' / '+s.applicable+'</div>'+
+        '<div class="ss-counts">资料齐备 '+s.full+'（已核对 '+s.checked+'） · 资料待补 '+s.part+' · 未收资 '+s.none+'</div>'+
         '<div class="ss-flags">'+(s.pending?'待确认 '+s.pending+' 项；':'')+(s.na?'不适用 '+s.na+' 项；':'')+(s.evidenceMissing?'证据待补 '+s.evidenceMissing+' 项':'')+'</div>'+
       '</button>'
     ).join('');
@@ -74,9 +74,9 @@
     box.innerHTML = s.topics.map(t=>
       '<article class="topic-card">'+
         '<div class="topic-head"><h3>'+esc(t.name)+'</h3><span class="topic-status '+t.status+'">'+(t.status==='na'?'无适用指标':t.status==='pending'?'适用性待确认':DiagnosisEngine.STATUS[t.status])+'</span></div>'+
-        '<div class="topic-counts">适用 '+t.applicable+' 项 · 完整 '+t.full+' · 部分 '+t.part+' · 未披露 '+t.none+(t.pending?' · 待确认 '+t.pending:'')+(t.na?' · 不适用 '+t.na:'')+'</div>'+
+        '<div class="topic-counts">适用 '+t.applicable+' 项 · 资料齐备 '+t.full+' · 资料待补 '+t.part+' · 未收资 '+t.none+(t.pending?' · 待确认 '+t.pending:'')+(t.na?' · 不适用 '+t.na:'')+'</div>'+
         '<div class="topic-found">'+esc(t.found)+'</div>'+
-        (t.gaps.length ? '<div class="topic-gaps">'+t.gaps.slice(0,4).map(r=>'<button class="gap-link" data-jump="'+esc(r.code)+'">'+esc(r.code)+' '+esc(r.name || r.req.slice(0,18))+'</button>').join('')+(t.gaps.length>4?'<span class="row-summary">等 '+t.gaps.length+' 项</span>':'')+'</div>' : '<div class="no-gap">当前议题无未完整披露项</div>')+
+        (t.gaps.length ? '<div class="topic-gaps">'+t.gaps.slice(0,4).map(r=>'<button class="gap-link" data-jump="'+esc(r.code)+'">'+esc(r.code)+' '+esc(r.name || r.req.slice(0,18))+'</button>').join('')+(t.gaps.length>4?'<span class="row-summary">等 '+t.gaps.length+' 项</span>':'')+'</div>' : '<div class="no-gap">当前议题无收资缺口</div>')+
       '</article>'
     ).join('');
     box.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click', ()=>jumpToItem(s.key, b.dataset.jump)));
@@ -118,10 +118,12 @@
   function rowHtml(r){
     const statusVal = r.mode==='manual' ? r.status : 'auto';
     return '<tr data-key="'+esc(r.key)+'">'+
-      '<td><span class="cell-code">'+esc(r.code)+'</span><div class="cell-name">'+esc(r.name || '未命名指标')+(r.hasOverride?'<span class="manual-mark">人工复核</span>':'')+'</div><div class="cell-req">'+esc(r.req)+'</div>'+(r.current?'<div class="cell-current">当前：'+esc(r.current)+'</div>':'')+'</td>'+
+      '<td><span class="cell-code">'+esc(r.code)+'</span><div class="cell-name">'+esc(r.name || '未命名指标')+(r.hasOverride?'<span class="manual-mark">人工复核</span>':'')+'</div><div class="cell-req">'+esc(r.req)+'</div>'+(r.current?'<div class="cell-current">当前：'+esc(r.current)+'</div>':'')+(r.factId?'<div class="cell-current">⌘ 同源引用：'+esc(r.factName)+'</div>':'')+'</td>'+
       '<td>'+selectHtml(r,'applicability',[['yes','纳入诊断'],['na','不适用'],['pending','待确认']],r.applicability,false)+'</td>'+
-      '<td>'+selectHtml(r,'status',[['auto','自动判定'],['full','已完整披露'],['part','部分披露'],['none','未披露']],statusVal,r.applicability!=='yes')+'<div class="cell-reason"><b>'+esc(statusLabel(r))+'</b><br>'+esc(r.reason)+'</div></td>'+
-      '<td><input class="input cell-input" data-field="evidence" value="'+esc(r.evidence)+'" placeholder="证据来源或摘要"><input class="input cell-page" data-field="page" value="'+esc(r.page)+'" placeholder="页码"></td>'+
+      '<td>'+selectHtml(r,'status',[['auto','自动判定'],['full','资料齐备'],['part','资料待补'],['none','未收资']],statusVal,r.applicability!=='yes')+'<div class="cell-reason"><b>'+esc(statusLabel(r))+'</b><br>'+esc(r.reason)+'</div></td>'+
+      '<td><input class="input cell-input" data-field="evidence" value="'+esc(r.hasReportEvidence?r.evidence:'')+'" placeholder="报告原文证据或摘要"><input class="input cell-page" data-field="page" value="'+esc(r.page)+'" placeholder="页码">'+
+        selectHtml(r,'disclosureStatus',[['','不作披露判断'],['full','完整披露'],['part','部分披露'],['none','未披露']],r.disclosureStatus||'',!r.hasReportEvidence)+
+        '<div class="cell-reason">'+esc(r.disclosureStatusLabel)+'</div>'+(!r.hasReportEvidence&&r.evidence?'<div class="cell-reason">工作底稿来源：'+esc(r.evidence)+'</div>':'')+'</td>'+
       '<td><input class="input cell-input" data-field="gap" value="'+esc(r.missing)+'" placeholder="缺失要素"><div class="cell-reason">'+esc(r.suggestion)+'</div></td>'+
       '<td><div class="row-actions"><button class="tool-btn" data-jump="'+esc(r.code)+'">去补资料</button>'+(r.hasOverride?'<button class="tool-btn" data-reset="'+esc(r.key)+'">恢复自动</button>':'')+'</div></td>'+
     '</tr>';
@@ -133,7 +135,7 @@
     document.getElementById('rowSummary').textContent = '筛选结果 '+rows.length+' 项；当前显示 '+visible.length+' 项。筛选不改变诊断分母。';
     const box = document.getElementById('detailRows');
     if(!rows.length){ box.innerHTML = '<div class="empty-row">当前筛选条件下没有指标</div>'; return; }
-    box.innerHTML = '<div class="table-scroll"><table class="diag-table"><thead><tr><th>指标与当前内容</th><th>适用性</th><th>披露状态与理由</th><th>证据 / 页码</th><th>缺失要素与建议</th><th>操作</th></tr></thead><tbody>'+
+    box.innerHTML = '<div class="table-scroll"><table class="diag-table"><thead><tr><th>指标与当前内容</th><th>适用性</th><th>收资状态与理由</th><th>报告证据 / 披露判断</th><th>缺失要素与建议</th><th>操作</th></tr></thead><tbody>'+
       visible.map(rowHtml).join('')+'</tbody></table></div>'+
       (rows.length>visible.length?'<div class="more-wrap"><button class="tool-btn" id="btnMore">再显示 50 项（剩余 '+(rows.length-visible.length)+'）</button></div>':'');
     box.querySelectorAll('tbody [data-jump]').forEach(b=>b.addEventListener('click', ()=>jumpToItem(state.std,b.dataset.jump)));
@@ -166,20 +168,20 @@
     if(typeof XLSX==='undefined'){ alert('Excel 组件未加载'); return; }
     if(!result.standards.length){ alert('请先选择披露标准'); return; }
     const wb = XLSX.utils.book_new();
-    const stdRows = [['标准','版本/依据','指标总数','适用指标','已完整披露','部分披露','未披露','不适用','待确认','折算分','分母','披露率%','证据待补']];
-    const topicRows = [['标准','议题','适用指标','已完整披露','部分披露','未披露','不适用','待确认','折算分','分母','披露率%']];
-    const itemRows = [['报告年度','标准','议题','编号','指标名称','指标性质','单位','披露要求','适用性','披露状态','折算分','判定方式','判定理由','缺失要素','改进建议','证据','页码','责任部门','来源说明','当前填报']];
+    const stdRows = [['标准','版本/依据','指标总数','适用指标','资料齐备','资料待补','未收资','不适用','待确认','工作底稿折算分','分母','收资齐备度%','证据待补']];
+    const topicRows = [['标准','议题','适用指标','资料齐备','资料待补','未收资','不适用','待确认','工作底稿折算分','分母','收资齐备度%']];
+    const itemRows = [['报告年度','标准','议题','编号','指标名称','指标性质','单位','披露要求','适用性','收资状态','披露证据判断','工作底稿折算分','判定方式','判定理由','缺失要素','改进建议','报告原文证据','页码','责任部门','来源说明','当前填报','源事实']];
     result.standards.forEach(s=>{
       stdRows.push([s.name,s.basis,s.total,s.applicable,s.full,s.part,s.none,s.na,s.pending,s.score,s.applicable,s.pending?'':s.rate,s.evidenceMissing]);
       s.topics.forEach(t=>topicRows.push([s.name,t.name,t.applicable,t.full,t.part,t.none,t.na,t.pending,t.score,t.applicable,t.pending?'':t.rate]));
-      s.rows.forEach(r=>itemRows.push([result.meta.year,s.name,r.topic,r.code,r.name,r.type,r.unit,r.req,r.applicabilityLabel,r.applicability==='yes'?r.statusLabel:'',r.score==null?'':r.score,r.mode==='manual'?'人工复核':'自动判定',r.reason,r.missing,r.suggestion,r.evidence,r.page,r.dept,r.source,r.current]));
+      s.rows.forEach(r=>itemRows.push([result.meta.year,s.name,r.topic,r.code,r.name,r.type,r.unit,r.req,r.applicabilityLabel,r.applicability==='yes'?r.statusLabel:'',r.disclosureStatusLabel,r.score==null?'':r.score,r.mode==='manual'?'人工复核':'自动判定',r.reason,r.missing,r.suggestion,r.hasReportEvidence?r.evidence:'',r.page,r.dept,r.source,r.current,r.factName]));
     });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(stdRows),'标准汇总');
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(topicRows),'议题汇总');
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(itemRows),'指标明细');
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['判定口径'],[result.note]].concat(result.rules.map(r=>[r]))),'口径说明');
     store.ui = store.ui || {}; store.ui.lastExport = Date.now(); saveStore();
-    const filename = 'ESG披露诊断_' + result.meta.company + '_' + result.meta.year + '.xlsx';
+    const filename = 'ESG收资缺口诊断_' + result.meta.company + '_' + result.meta.year + '.xlsx';
     XLSX.writeFile(wb,filename);
     toast('已导出同一诊断快照：4 张工作表');
   }

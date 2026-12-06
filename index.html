@@ -147,6 +147,7 @@
   <section class="card" id="fill">
     <h2>数据填报 <span class="h2sub">仅填写汇总数据 · 数据按「报告年度 + 统计范围」归档</span>
       <span class="toolbar">
+        <button class="tool-btn" id="btnFactCenter" title="一次采集同源事实，按口径引用到多个标准">⌘ 同源数据中心</button>
         <button class="tool-btn" id="btnDeptDash" title="按部门查看归口与填报进度，列出未归口指标">▦ 分派总览</button>
         <button class="tool-btn" id="btnImport" title="支持填报底稿与收资清单两种格式，冲突会列出确认">⇪ 导入 Excel</button>
         <details class="export-menu" id="exportMenu">
@@ -155,13 +156,17 @@
             <button id="btnExport">填报底稿（按标准分表，可再导入）</button>
             <button id="btnExportData">数据表＋收资清单（含部门归口）</button>
             <button id="btnExportWord">披露底稿 Word（封面＋目录＋正文）</button>
+            <button id="btnBackup">完整项目备份 JSON（含全部状态）</button>
+            <button id="btnRestore">从 JSON 恢复完整项目</button>
           </div>
         </details>
         <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
-        <span id="backupHint" class="backup-hint" title="数据只保存在本浏览器 localStorage，导出 Excel 即备份"></span>
+        <input type="file" id="restoreInput" accept=".json,application/json" style="display:none">
+        <span id="backupHint" class="backup-hint" title="只有完整项目 JSON 备份可恢复明细、核对状态、诊断复核与设置；Excel／Word 是交付底稿"></span>
       </span>
     </h2>
     <div id="deptDash" class="dept-dash" style="display:none"></div>
+    <div id="factCenter" class="fact-center" style="display:none"></div>
     <div id="diagBar"></div>
     <div class="tabzone">
       <div class="std-tabs" id="stdTabs"></div>
@@ -179,6 +184,7 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/docx.umd.js"></script>
 <script src="assets/data.js"></script>
+<script src="assets/facts.js"></script>
 <script src="assets/diagnosis.js"></script>
 <script src="assets/app.js"></script>
 

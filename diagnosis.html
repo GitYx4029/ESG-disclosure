@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESG 披露诊断工作台</title>
+<title>ESG 收资缺口诊断工作台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232e7d32'/%3E%3Ctext x='8' y='11.5' font-size='9' text-anchor='middle' fill='white' font-family='sans-serif'%3EE%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/styles.css">
 <link rel="stylesheet" href="assets/diagnosis.css">
@@ -12,7 +12,7 @@
 <div class="wrap diag-wrap">
 
   <header class="page">
-    <h1>ESG 披露诊断工作台</h1>
+    <h1>ESG 收资缺口诊断工作台</h1>
     <div class="sub" id="metaLine">读取当前填报数据…</div>
     <nav class="top-nav">
       <a href="index.html">返回收资填报</a>
@@ -22,8 +22,8 @@
 
   <section class="diag-intro">
     <div>
-      <strong>工作底稿诊断</strong>
-      <p>已核对才默认列为完整披露；已填未核、定量缺数值保守列为部分披露。人工判定优先，不适用和待确认不进入分母。本结果不替代原报告全文证据审计。</p>
+      <strong>收资缺口诊断</strong>
+      <p>未收资、资料待补、资料齐备、已核对只描述工作底稿状态，不代表原报告披露结论。只有录入报告原文证据后，才可另作完整／部分／未披露判断。本结果不替代原报告全文证据审计。</p>
     </div>
     <div class="diag-actions">
       <button class="tool-btn" id="btnRefresh">读取最新填报</button>
@@ -32,7 +32,7 @@
   </section>
 
   <section class="card">
-    <h2>标准诊断表现 <span class="h2sub">各标准独立计算 · 不生成跨标准总分</span></h2>
+    <h2>标准收资状态 <span class="h2sub">各标准独立计算 · 不生成跨标准总分或合规评分</span></h2>
     <div id="standardCards" class="std-summary-grid"></div>
     <div class="scope-note" id="scopeNote"></div>
   </section>
@@ -49,14 +49,14 @@
       <label>议题<select id="filterTopic" class="select"></select></label>
       <label>状态<select id="filterStatus" class="select">
         <option value="all">全部状态</option>
-        <option value="full">已完整披露</option>
-        <option value="part">部分披露</option>
-        <option value="none">未披露</option>
+        <option value="full">资料齐备</option>
+        <option value="part">资料待补</option>
+        <option value="none">未收资</option>
         <option value="pending">适用性待确认</option>
         <option value="na">不适用</option>
       </select></label>
       <label class="filter-search">检索<input id="filterQuery" class="input" placeholder="编号、指标、披露要求或证据"></label>
-      <label class="filter-check"><input type="checkbox" id="filterGaps"> 仅看未完整项</label>
+      <label class="filter-check"><input type="checkbox" id="filterGaps"> 仅看收资缺口</label>
     </div>
     <div id="rowSummary" class="row-summary"></div>
     <div id="detailRows"></div>
@@ -68,6 +68,7 @@
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="assets/data.js"></script>
+<script src="assets/facts.js"></script>
 <script src="assets/diagnosis.js"></script>
 <script src="assets/diagnosis-page.js"></script>
 </body>

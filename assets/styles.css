@@ -298,3 +298,34 @@ table.batch td.c-src .input{width:100%;min-width:170px;padding:4px 6px;font-size
 .dg-badge.dg-pending,.dp-badge.dg-pending{background:#fff3cd;color:#8a6d1a}
 .dg-badge.dg-na,.dp-badge.dg-na{background:#eceff3;color:#5c5f66}
 .item.diag-focus{border-color:#2f6bff;box-shadow:0 0 0 3px rgba(47,107,255,.16);transition:box-shadow .2s ease,border-color .2s ease}
+
+
+/* ---------------- R1 同源数据中心 ---------------- */
+.fact-center{margin:0 0 16px;padding:16px;background:#f7faff;border:1px solid #dce7f8;border-radius:12px}
+.fact-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:10px}
+.fact-head h2{margin:0 0 5px;font-size:19px;color:#17233b}
+.fact-head h2 span{font-size:12px;color:#697586;font-weight:400;margin-left:8px}
+.fact-head p{margin:0;color:#5f6b7c;font-size:12.5px;line-height:1.7}
+.fact-legend{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:9px 0 13px;color:#697586;font-size:12px}
+.fact-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.fact-legend i.exact{background:#2f6bff}.fact-legend i.pending{background:#d99000}
+.fact-card{background:#fff;border:1px solid #e1e8f2;border-radius:10px;padding:14px;margin-top:10px}
+.fact-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+.fact-card-head h3{margin:0 0 4px;font-size:15px;color:#17233b}
+.fact-card-head p{margin:0;color:#8a93a3;font-size:11.5px;line-height:1.6}
+.fact-count{white-space:nowrap;color:#2f6bff;background:#edf3ff;border-radius:12px;padding:3px 9px;font-size:11.5px}
+.fact-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:10px 12px}
+.fact-grid label{display:flex;flex-direction:column;gap:5px;color:#596579;font-size:12px}
+.fact-grid label.wide{grid-column:1/-1}
+.fact-grid .ta{min-height:54px;resize:vertical}
+.fact-links{margin-top:12px;border-top:1px dashed #e2e8f0;padding-top:9px}
+.fact-links summary{cursor:pointer;color:#2f6bff;font-size:12.5px}
+.fact-map-row{display:grid;grid-template-columns:minmax(220px,1fr) auto auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:12px;color:#536075}
+.fact-map-row:last-child{border-bottom:0}.fact-map-row .tool-btn{padding:3px 9px;font-size:11.5px}
+.fact-mode{white-space:nowrap;font-size:11.5px}.fact-mode.exact{color:#2f6bff}.fact-mode.pending{color:#a66a00}
+.fact-link-badge{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:7px 0;padding:7px 9px;border-radius:7px;background:#f2f6fc;color:#5b6678;font-size:12px}
+.fact-link-badge.linked{background:#edf3ff;color:#2856a6}.fact-link-badge.pending{background:#fff7e5;color:#8b5e00}.fact-link-badge.conflict{background:#fff0ed;color:#b43824}
+.fact-link-badge button{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.fact-source-note{width:100%;color:#7b8698;font-size:11.5px}.fact-inline{margin-top:5px;color:#2f6bff;font-size:11.5px}
+.fact-conflict{padding:10px 12px;margin:8px 0;background:#fff0ed;border:1px solid #ffd4ca;border-radius:8px;color:#a23b2a;font-size:12px;line-height:1.7}
+@media(max-width:700px){.fact-grid{grid-template-columns:1fr}.fact-grid label.wide{grid-column:auto}.fact-map-row{grid-template-columns:1fr auto}.fact-map-row>span:first-child{grid-column:1/-1}.fact-head{flex-direction:column}.fact-center{padding:12px}.backup-hint{white-space:normal}}
