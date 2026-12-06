@@ -1,177 +1,202 @@
-/* 披露诊断工作台：与填报页共享 DiagnosisEngine 和 localStorage 项目数据。 */
-const store = loadStore();
-const state = { std:null, topic:'all', status:'all', query:'', gapsOnly:false, limit:50 };
-let DIAGNOSIS = null;
-let toastTimer = null;
+/* ESG 披露诊断工作台 · 页面交互（与填报页共用 DiagnosisEngine） */
+(function(){
+  const LS_KEY = 'esgTool.v1';
+  const STATUS = DiagnosisEngine.STATUS;
+  let store = loadStore();
+  let result = null;
+  const state = { std:null, topic:'all', status:'all', query:'', gapsOnly:false, limit:50 };
+  let toastTimer = null;
 
-function esc(s){ return String(s===undefined || s===null ? '' : s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function loadStore(){
-  try{
-    const s = JSON.parse(localStorage.getItem('esgTool.v1') || '{}');
-    if(!s || !s.meta) return { meta:{}, stdSel:[], years:{}, checked:{}, itemMeta:{}, diagnosis:{items:{}}, ui:{} };
-    if(!s.diagnosis) s.diagnosis = {items:{}};
-    if(!s.diagnosis.items) s.diagnosis.items = {};
-    if(!s.ui) s.ui = {};
-    return s;
-  }catch(e){ return { meta:{}, stdSel:[], years:{}, checked:{}, itemMeta:{}, diagnosis:{items:{}}, ui:{} }; }
-}
-function saveStore(){ localStorage.setItem('esgTool.v1', JSON.stringify(store)); }
-function rebuild(){
-  DIAGNOSIS = DiagnosisEngine.build(store, STANDARDS, store.stdSel || []);
-  if(!state.std || !DiagnosisEngine.findStandard(DIAGNOSIS,state.std)) state.std = DIAGNOSIS.standards[0] && DIAGNOSIS.standards[0].key || null;
-}
-function rateText(a){ return a.publishable ? a.rate + '%' : '暂缓'; }
-function statusBadge(s){
-  const map = {full:'已完整披露',part:'部分披露',none:'未披露',pending:'适用性待确认',na:'不适用'};
-  return '<span class="topic-status '+s+'">'+map[s]+'</span>';
-}
-function notify(msg){
-  const el = document.getElementById('toast');
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'),2400);
-}
-function renderAll(){
-  document.getElementById('projectMeta').textContent = [store.meta.company || '未命名项目', store.meta.year ? store.meta.year+' 年度' : '未填年度', '统计范围：'+(DIAGNOSIS.overall.instances || 0)+' 个标准指标实例'].join(' · ');
-  renderStandards(); renderTopics(); renderFilterOptions(); renderRows();
-}
-function renderStandards(){
-  const host = document.getElementById('standardSummary');
-  if(!DIAGNOSIS.standards.length){ host.innerHTML = '<div class="empty-hint">尚未选择披露标准，请先返回填报页完成设置。</div>'; return; }
-  host.innerHTML = DIAGNOSIS.standards.map(s=>`
-    <button type="button" class="std-summary ${state.std===s.key?'active':''}" data-std="${esc(s.key)}">
-      <div class="ss-name">${esc(s.name)}</div>
-      <div class="ss-rate">${rateText(s)} <small>${s.publishable?'工作底稿披露率':'存在待确认项'}</small></div>
-      <div class="ss-counts">适用 ${s.applicable} · 完整 ${s.full} · 部分 ${s.part} · 未披露 ${s.none}</div>
-      <div class="ss-flags">待确认 ${s.pending} · 不适用 ${s.na} · 折算 ${s.score}/${s.applicable}</div>
-    </button>`).join('');
-  host.querySelectorAll('[data-std]').forEach(b=>b.onclick=()=>{
-    state.std=b.dataset.std; state.topic='all'; state.limit=50; renderAll();
-    document.getElementById('topicGrid').scrollIntoView({behavior:'smooth',block:'start'});
-  });
-  const o = DIAGNOSIS.overall;
-  document.getElementById('scopeNote').textContent = `跨标准仅列工作量：${o.instances} 个指标实例，适用 ${o.applicable}，完整 ${o.full}，部分 ${o.part}，未披露 ${o.none}，待确认 ${o.pending}，不适用 ${o.na}。完整=1、部分=0.5、未披露=0；不适用与待确认均不进入分母。`;
-}
-function currentStandard(){ return DiagnosisEngine.findStandard(DIAGNOSIS,state.std); }
-function renderTopics(){
-  const s = currentStandard(), host = document.getElementById('topicGrid');
-  document.getElementById('topicHeading').textContent = s ? s.name+' · '+s.topics.length+' 个原生议题' : '';
-  if(!s){ host.innerHTML=''; return; }
-  host.innerHTML = s.topics.map(t=>`
-    <article class="topic-card">
-      <div class="topic-head"><h3>${esc(t.name)}</h3>${statusBadge(t.status)}</div>
-      <div class="topic-counts">适用 ${t.applicable}/${t.total} · 完整 ${t.full} · 部分 ${t.part} · 未披露 ${t.none} · 待确认 ${t.pending} · 不适用 ${t.na}</div>
-      <div class="topic-found"><b>完整项：</b>${esc(t.found)}</div>
-      ${t.gaps.length ? `<div class="topic-gaps">${t.gaps.slice(0,4).map(r=>`<button type="button" class="gap-link" data-code="${esc(r.code)}">${esc(r.code)} · ${esc(r.missing || DiagnosisEngine.STATUS[r.status])}</button>`).join('')}${t.gaps.length>4?`<button type="button" class="gap-link" data-topic="${esc(t.id)}">另 ${t.gaps.length-4} 项</button>`:''}</div>` : '<div class="no-gap">无完整披露缺口</div>'}
-    </article>`).join('');
-  host.querySelectorAll('[data-code]').forEach(b=>b.onclick=()=>jumpToItem(state.std,b.dataset.code));
-  host.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>{
-    state.topic=b.dataset.topic; state.gapsOnly=true; state.limit=50; renderFilterOptions(); renderRows();
-    document.querySelector('.detail-card').scrollIntoView({behavior:'smooth'});
-  });
-}
-function renderFilterOptions(){
-  const std = document.getElementById('filterStd');
-  std.innerHTML = DIAGNOSIS.standards.map(s=>`<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('');
-  std.value = state.std || '';
-  const topic = document.getElementById('filterTopic');
-  const s = currentStandard();
-  topic.innerHTML = '<option value="all">全部议题</option>'+(s?s.topics:[]).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-  topic.value = state.topic;
-  document.getElementById('filterStatus').value = state.status;
-  document.getElementById('filterQuery').value = state.query;
-  document.getElementById('filterGaps').checked = state.gapsOnly;
-}
-function filteredRows(){
-  const s = currentStandard(); if(!s) return [];
-  const q = state.query.toLowerCase();
-  return s.rows.filter(r=>{
-    if(state.topic!=='all' && r.topic!==state.topic) return false;
-    if(state.status!=='all'){
-      if(['na','pending'].includes(state.status)){ if(r.applicability!==state.status) return false; }
-      else if(r.applicability!=='yes' || r.status!==state.status) return false;
+  function loadStore(){
+    try{
+      const s = JSON.parse(localStorage.getItem(LS_KEY));
+      if(s && s.years) return s;
+    }catch(e){}
+    return { meta:{ year:String(new Date().getFullYear()) }, stdSel:[], years:{}, itemMeta:{}, checked:{}, diagnosis:{items:{}}, ui:{} };
+  }
+  function saveStore(){ localStorage.setItem(LS_KEY, JSON.stringify(store)); }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+  function shortName(k){ return { hkex:'港交所ESG守则', mof:'财政部披露准则', exchange:'沪深北指引', issb:'ISSB（S1/S2）' }[k] || k; }
+  function pct(v){ return v==null ? '—' : Number(v).toFixed(2) + '%'; }
+  function currentStandard(){ return DiagnosisEngine.findStandard(result, state.std); }
+  function toast(msg){
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>el.classList.remove('show'), 2200);
+  }
+  function statusLabel(r){ return r.applicability==='yes' ? r.statusLabel : r.applicabilityLabel; }
+  function jumpToItem(std, code){ location.href = 'index.html?std=' + encodeURIComponent(std) + '&code=' + encodeURIComponent(code); }
+
+  function rebuild(){
+    result = DiagnosisEngine.build(store, STANDARDS, store.stdSel || []);
+    if(!state.std || !result.standards.some(s=>s.key===state.std)) state.std = result.standards.length ? result.standards[0].key : null;
+    renderAll();
+  }
+
+  function renderAll(){
+    document.getElementById('metaLine').textContent = result.meta.company + ' · ' + result.meta.year + ' 年度' + (result.meta.scope ? ' · ' + result.meta.scope : '');
+    renderStandards();
+    renderTopics();
+    renderFilterOptions();
+    renderRows();
+  }
+
+  function renderStandards(){
+    const box = document.getElementById('standardCards');
+    if(!result.standards.length){
+      box.innerHTML = '<div class="empty-row">尚未选择披露标准。请先返回收资填报页保存标准选择。</div>';
+      document.getElementById('scopeNote').textContent = '';
+      return;
     }
-    if(state.gapsOnly && r.applicability==='yes' && r.status==='full') return false;
-    if(q && ![r.code,r.name,r.req,r.topicName,r.current,r.evidence,r.missing].join(' ').toLowerCase().includes(q)) return false;
-    return true;
-  });
-}
-function rowHtml(r){
-  const applicability = r.applicability;
-  const autoLabel = r.mode==='manual' ? '恢复自动' : '自动判定';
-  const current = r.current ? `<div class="cell-current">当前：${esc(r.current)}</div>` : '';
-  return `<tr data-key="${esc(r.key)}">
-    <td><div class="cell-code">${esc(r.code)}</div><div class="cell-name">${esc(r.name)}</div><div class="cell-req">${esc(r.req)}</div>${current}</td>
-    <td><select class="select cell-select" data-field="applicability">
-      ${Object.entries(DiagnosisEngine.APPLICABILITY).map(([k,v])=>`<option value="${k}" ${k===applicability?'selected':''}>${v}</option>`).join('')}
-    </select></td>
-    <td><select class="select cell-select" data-field="status">
-      <option value="auto" ${r.mode==='auto'?'selected':''}>${autoLabel}</option>
-      ${Object.entries(DiagnosisEngine.STATUS).map(([k,v])=>`<option value="${k}" ${r.mode==='manual'&&k===r.status?'selected':''}>${v}</option>`).join('')}
-    </select><div class="cell-reason">${applicability==='yes'?esc(DiagnosisEngine.STATUS[r.status] || ''):esc(DiagnosisEngine.APPLICABILITY[applicability])}${r.overridden?'<span class="manual-mark">人工</span>':''}<br>${esc(r.reason)}</div></td>
-    <td><input class="input cell-input" data-field="evidence" value="${esc(r.evidence)}" placeholder="报告章节／证据来源"><input class="input cell-page" data-field="page" value="${esc(r.page)}" placeholder="页码"></td>
-    <td><input class="input cell-input" data-field="gap" value="${esc(r.missing)}" placeholder="缺失要素"><div class="cell-reason">${r.score===null?'不计分':'折算 '+r.score+' 分'} · ${r.checked?'已核对':'未核对'}</div></td>
-    <td><div class="row-actions"><button type="button" class="tool-btn" data-action="jump">去补资料</button><button type="button" class="tool-btn" data-action="reset" ${r.overridden?'':'disabled'}>恢复自动</button></div></td>
-  </tr>`;
-}
-function renderRows(){
-  const rows = filteredRows(), visible = rows.slice(0,state.limit);
-  document.getElementById('rowSummary').textContent = `筛选得到 ${rows.length} 项，当前显示 ${visible.length} 项；修改人工复核后自动重算全部汇总。`;
-  document.getElementById('detailRows').innerHTML = visible.length ? visible.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-row">没有符合当前筛选条件的指标。</td></tr>';
-  document.getElementById('moreWrap').hidden = rows.length<=state.limit;
-  document.querySelectorAll('#detailRows [data-field]').forEach(el=>{
-    el.addEventListener(el.tagName==='SELECT'?'change':'change',()=>{
-      const key=el.closest('tr').dataset.key;
-      setOverride(key,el.dataset.field,el.value);
-    });
-  });
-  document.querySelectorAll('#detailRows [data-action="jump"]').forEach(b=>b.onclick=()=>{
-    const r=DIAGNOSIS.allRows.find(x=>x.key===b.closest('tr').dataset.key); if(r) jumpToItem(r.std,r.code);
-  });
-  document.querySelectorAll('#detailRows [data-action="reset"]').forEach(b=>b.onclick=()=>resetOverride(b.closest('tr').dataset.key));
-}
-function setOverride(key,field,value){
-  const ov = store.diagnosis.items[key] || {};
-  if(field==='status'){
-    if(value==='auto') delete ov.status; else ov.status=value;
-  }else if(value==='yes' && field==='applicability') delete ov.applicability;
-  else if(value==='') delete ov[field];
-  else ov[field]=value;
-  if(Object.keys(ov).length) store.diagnosis.items[key]=ov; else delete store.diagnosis.items[key];
-  saveStore(); rebuild(); renderAll(); notify('人工复核已保存，汇总已更新');
-}
-function resetOverride(key){
-  delete store.diagnosis.items[key]; saveStore(); rebuild(); renderAll(); notify('已恢复自动判定');
-}
-function exportDiagnosis(){
-  if(typeof XLSX==='undefined'){ notify('表格组件未加载，请检查网络后刷新'); return; }
-  if(!DIAGNOSIS.standards.length){ notify('尚未选择披露标准'); return; }
-  const wb=XLSX.utils.book_new();
-  const summaryRows=[['披露标准','指标总数','适用指标','已完整披露','部分披露','未披露','待确认','不适用','折算分','披露率','可否发布披露率']];
-  DIAGNOSIS.standards.forEach(s=>summaryRows.push([s.name,s.total,s.applicable,s.full,s.part,s.none,s.pending,s.na,s.score,s.publishable?s.rate:null,s.publishable?'是':'否']));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summaryRows),'标准汇总');
-  const topicRows=[['披露标准','原生议题','指标总数','适用指标','已完整披露','部分披露','未披露','待确认','不适用','折算分','披露率']];
-  DIAGNOSIS.standards.forEach(s=>s.topics.forEach(t=>topicRows.push([s.name,t.name,t.total,t.applicable,t.full,t.part,t.none,t.pending,t.na,t.score,t.publishable?t.rate:null])));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(topicRows),'议题汇总');
-  const detailRows=[['年度','披露标准','原生议题','指标编号','指标名称','披露要求','适用性','披露状态','判定方式','折算分','当前填报','证据来源','页码','缺失要素','判定理由','已核对']];
-  DIAGNOSIS.standards.forEach(s=>s.rows.forEach(r=>detailRows.push([r.year,r.stdName,r.topicName,r.code,r.name,r.req,DiagnosisEngine.APPLICABILITY[r.applicability],r.applicability==='yes'?DiagnosisEngine.STATUS[r.status]:DiagnosisEngine.APPLICABILITY[r.applicability],r.mode==='manual'?'人工复核':'自动判定',r.score,r.current,r.evidence,r.page,r.missing,r.reason,r.checked?'是':'否'])));
-  const detailSheet=XLSX.utils.aoa_to_sheet(detailRows);
-  detailSheet['!cols']=[{wch:10},{wch:34},{wch:24},{wch:12},{wch:30},{wch:60},{wch:16},{wch:16},{wch:12},{wch:10},{wch:45},{wch:40},{wch:10},{wch:20},{wch:55},{wch:10}];
-  XLSX.utils.book_append_sheet(wb,detailSheet,'指标明细');
-  const notes=[['项目','说明'],['诊断口径','基于当前年度工作底稿，不是对原报告全文的机器审计，不构成法律合规、鉴证或评级意见。'],['未披露','自动判定为未披露仅表示当前底稿未填，仍需回到原报告检索并人工复核。'],['状态折算','完整=1、部分=0.5、未披露=0；各标准独立计算披露率，不生成跨标准总分。'],['范围规则','不适用与适用性待确认不进入分母；存在待确认项时披露率留空。'],['证据规则','人工证据优先，其次为填报页证据来源、当前填报内容；页码只保留人工填写值。'],['人工复核','按年度＋标准＋指标保存，人工披露状态优先于自动判定，可恢复自动。'],['公司',store.meta.company||''],['年度',store.meta.year||''],['导出时间',new Date().toLocaleString('zh-CN')]];
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(notes),'口径说明');
-  const name=(store.meta.company||'ESG项目').replace(/[\\/:*?"<>|]/g,'_')+'_'+(store.meta.year||'未填年度')+'_披露诊断.xlsx';
-  XLSX.writeFile(wb,name);
-  store.ui.lastExport=Date.now(); saveStore(); notify('诊断工作底稿已导出');
-}
-function jumpToItem(std,code){ location.href='index.html?std='+encodeURIComponent(std)+'&code='+encodeURIComponent(code); }
+    box.innerHTML = result.standards.map(s=>
+      '<button class="std-summary'+(s.key===state.std?' active':'')+'" data-std="'+esc(s.key)+'">'+
+        '<div class="ss-name">'+esc(s.name)+'</div>'+
+        '<div class="ss-rate">'+(s.pending ? '暂缓' : pct(s.rate))+' <small>披露完备度</small></div>'+
+        '<div class="ss-counts">适用 '+s.applicable+' 项 · 折算 '+s.score+' / '+s.applicable+'</div>'+
+        '<div class="ss-counts">完整 '+s.full+' · 部分 '+s.part+' · 未披露 '+s.none+'</div>'+
+        '<div class="ss-flags">'+(s.pending?'待确认 '+s.pending+' 项；':'')+(s.na?'不适用 '+s.na+' 项；':'')+(s.evidenceMissing?'证据待补 '+s.evidenceMissing+' 项':'')+'</div>'+
+      '</button>'
+    ).join('');
+    box.querySelectorAll('[data-std]').forEach(b=>b.addEventListener('click', ()=>{
+      state.std = b.dataset.std; state.topic = 'all'; state.limit = 50;
+      renderAll();
+    }));
+    const o = result.overall;
+    document.getElementById('scopeNote').textContent = result.note + ' 当前共 '+o.instances+' 个标准指标实例：适用 '+o.applicable+'、待确认 '+o.pending+'、不适用 '+o.na+'。';
+  }
 
-document.getElementById('filterStd').addEventListener('change',function(){ state.std=this.value; state.topic='all'; state.limit=50; renderAll(); });
-document.getElementById('filterTopic').addEventListener('change',function(){ state.topic=this.value; state.limit=50; renderRows(); });
-document.getElementById('filterStatus').addEventListener('change',function(){ state.status=this.value; state.limit=50; renderRows(); });
-document.getElementById('filterQuery').addEventListener('input',function(){ state.query=this.value.trim(); state.limit=50; renderRows(); });
-document.getElementById('filterGaps').addEventListener('change',function(){ state.gapsOnly=this.checked; state.limit=50; renderRows(); });
-document.getElementById('btnMore').addEventListener('click',()=>{ state.limit+=50; renderRows(); });
-document.getElementById('btnReload').addEventListener('click',()=>{ location.reload(); });
-document.getElementById('btnExport').addEventListener('click',exportDiagnosis);
-window.addEventListener('storage',e=>{ if(e.key==='esgTool.v1') location.reload(); });
-rebuild(); renderAll();
+  function renderTopics(){
+    const s = currentStandard();
+    document.getElementById('topicTitle').textContent = s ? shortName(s.key)+' · 议题表现' : '议题表现';
+    const box = document.getElementById('topicGrid');
+    if(!s){ box.innerHTML = ''; return; }
+    box.innerHTML = s.topics.map(t=>
+      '<article class="topic-card">'+
+        '<div class="topic-head"><h3>'+esc(t.name)+'</h3><span class="topic-status '+t.status+'">'+(t.status==='na'?'无适用指标':t.status==='pending'?'适用性待确认':DiagnosisEngine.STATUS[t.status])+'</span></div>'+
+        '<div class="topic-counts">适用 '+t.applicable+' 项 · 完整 '+t.full+' · 部分 '+t.part+' · 未披露 '+t.none+(t.pending?' · 待确认 '+t.pending:'')+(t.na?' · 不适用 '+t.na:'')+'</div>'+
+        '<div class="topic-found">'+esc(t.found)+'</div>'+
+        (t.gaps.length ? '<div class="topic-gaps">'+t.gaps.slice(0,4).map(r=>'<button class="gap-link" data-jump="'+esc(r.code)+'">'+esc(r.code)+' '+esc(r.name || r.req.slice(0,18))+'</button>').join('')+(t.gaps.length>4?'<span class="row-summary">等 '+t.gaps.length+' 项</span>':'')+'</div>' : '<div class="no-gap">当前议题无未完整披露项</div>')+
+      '</article>'
+    ).join('');
+    box.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click', ()=>jumpToItem(s.key, b.dataset.jump)));
+  }
+
+  function renderFilterOptions(){
+    const s = currentStandard();
+    const topic = document.getElementById('filterTopic');
+    topic.innerHTML = '<option value="all">全部议题</option>' + (s ? s.topics.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('') : '');
+    topic.value = state.topic;
+    document.getElementById('filterStatus').value = state.status;
+    document.getElementById('filterQuery').value = state.query;
+    document.getElementById('filterGaps').checked = state.gapsOnly;
+  }
+
+  function filteredRows(){
+    const s = currentStandard();
+    if(!s) return [];
+    const q = state.query.trim().toLowerCase();
+    return s.rows.filter(r=>{
+      if(state.topic!=='all' && r.topicId!==state.topic) return false;
+      if(state.status==='pending' || state.status==='na'){
+        if(r.applicability!==state.status) return false;
+      }else if(state.status!=='all' && r.status!==state.status) return false;
+      if(state.gapsOnly && (r.applicability==='na' || (r.applicability==='yes' && r.status==='full'))) return false;
+      if(q){
+        const hay = [r.code,r.name,r.req,r.topic,r.evidence,r.source,r.dept,r.current].join(' ').toLowerCase();
+        if(!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function selectHtml(r, field, values, current, disabled){
+    return '<select class="select cell-select" data-field="'+field+'" '+(disabled?'disabled':'')+'>'+
+      values.map(v=>'<option value="'+v[0]+'"'+(v[0]===current?' selected':'')+'>'+v[1]+'</option>').join('')+'</select>';
+  }
+
+  function rowHtml(r){
+    const statusVal = r.mode==='manual' ? r.status : 'auto';
+    return '<tr data-key="'+esc(r.key)+'">'+
+      '<td><span class="cell-code">'+esc(r.code)+'</span><div class="cell-name">'+esc(r.name || '未命名指标')+(r.hasOverride?'<span class="manual-mark">人工复核</span>':'')+'</div><div class="cell-req">'+esc(r.req)+'</div>'+(r.current?'<div class="cell-current">当前：'+esc(r.current)+'</div>':'')+'</td>'+
+      '<td>'+selectHtml(r,'applicability',[['yes','纳入诊断'],['na','不适用'],['pending','待确认']],r.applicability,false)+'</td>'+
+      '<td>'+selectHtml(r,'status',[['auto','自动判定'],['full','已完整披露'],['part','部分披露'],['none','未披露']],statusVal,r.applicability!=='yes')+'<div class="cell-reason"><b>'+esc(statusLabel(r))+'</b><br>'+esc(r.reason)+'</div></td>'+
+      '<td><input class="input cell-input" data-field="evidence" value="'+esc(r.evidence)+'" placeholder="证据来源或摘要"><input class="input cell-page" data-field="page" value="'+esc(r.page)+'" placeholder="页码"></td>'+
+      '<td><input class="input cell-input" data-field="gap" value="'+esc(r.missing)+'" placeholder="缺失要素"><div class="cell-reason">'+esc(r.suggestion)+'</div></td>'+
+      '<td><div class="row-actions"><button class="tool-btn" data-jump="'+esc(r.code)+'">去补资料</button>'+(r.hasOverride?'<button class="tool-btn" data-reset="'+esc(r.key)+'">恢复自动</button>':'')+'</div></td>'+
+    '</tr>';
+  }
+
+  function renderRows(){
+    const rows = filteredRows();
+    const visible = rows.slice(0,state.limit);
+    document.getElementById('rowSummary').textContent = '筛选结果 '+rows.length+' 项；当前显示 '+visible.length+' 项。筛选不改变诊断分母。';
+    const box = document.getElementById('detailRows');
+    if(!rows.length){ box.innerHTML = '<div class="empty-row">当前筛选条件下没有指标</div>'; return; }
+    box.innerHTML = '<div class="table-scroll"><table class="diag-table"><thead><tr><th>指标与当前内容</th><th>适用性</th><th>披露状态与理由</th><th>证据 / 页码</th><th>缺失要素与建议</th><th>操作</th></tr></thead><tbody>'+
+      visible.map(rowHtml).join('')+'</tbody></table></div>'+
+      (rows.length>visible.length?'<div class="more-wrap"><button class="tool-btn" id="btnMore">再显示 50 项（剩余 '+(rows.length-visible.length)+'）</button></div>':'');
+    box.querySelectorAll('tbody [data-jump]').forEach(b=>b.addEventListener('click', ()=>jumpToItem(state.std,b.dataset.jump)));
+    box.querySelectorAll('[data-reset]').forEach(b=>b.addEventListener('click', ()=>resetOverride(b.dataset.reset)));
+    const more = document.getElementById('btnMore');
+    if(more) more.addEventListener('click', ()=>{ state.limit += 50; renderRows(); });
+  }
+
+  function setOverride(key, field, value){
+    const year = result.meta.year;
+    const dkey = DiagnosisEngine.diagnosisKey(year, key.split(':')[0], key.split(':').slice(1).join(':'));
+    store.diagnosis = store.diagnosis || { items:{} };
+    store.diagnosis.items = store.diagnosis.items || {};
+    const ov = store.diagnosis.items[dkey] || {};
+    if(field==='status' && value==='auto') delete ov.status;
+    else ov[field] = value;
+    store.diagnosis.items[dkey] = ov;
+    saveStore();
+    rebuild();
+    toast('已保存人工复核，并同步更新汇总');
+  }
+  function resetOverride(key){
+    const year = result.meta.year;
+    const dkey = DiagnosisEngine.diagnosisKey(year, key.split(':')[0], key.split(':').slice(1).join(':'));
+    if(store.diagnosis && store.diagnosis.items) delete store.diagnosis.items[dkey];
+    saveStore(); rebuild(); toast('已恢复按当前填报自动判定');
+  }
+
+  function exportDiagnosis(){
+    if(typeof XLSX==='undefined'){ alert('Excel 组件未加载'); return; }
+    if(!result.standards.length){ alert('请先选择披露标准'); return; }
+    const wb = XLSX.utils.book_new();
+    const stdRows = [['标准','版本/依据','指标总数','适用指标','已完整披露','部分披露','未披露','不适用','待确认','折算分','分母','披露率%','证据待补']];
+    const topicRows = [['标准','议题','适用指标','已完整披露','部分披露','未披露','不适用','待确认','折算分','分母','披露率%']];
+    const itemRows = [['报告年度','标准','议题','编号','指标名称','指标性质','单位','披露要求','适用性','披露状态','折算分','判定方式','判定理由','缺失要素','改进建议','证据','页码','责任部门','来源说明','当前填报']];
+    result.standards.forEach(s=>{
+      stdRows.push([s.name,s.basis,s.total,s.applicable,s.full,s.part,s.none,s.na,s.pending,s.score,s.applicable,s.pending?'':s.rate,s.evidenceMissing]);
+      s.topics.forEach(t=>topicRows.push([s.name,t.name,t.applicable,t.full,t.part,t.none,t.na,t.pending,t.score,t.applicable,t.pending?'':t.rate]));
+      s.rows.forEach(r=>itemRows.push([result.meta.year,s.name,r.topic,r.code,r.name,r.type,r.unit,r.req,r.applicabilityLabel,r.applicability==='yes'?r.statusLabel:'',r.score==null?'':r.score,r.mode==='manual'?'人工复核':'自动判定',r.reason,r.missing,r.suggestion,r.evidence,r.page,r.dept,r.source,r.current]));
+    });
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(stdRows),'标准汇总');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(topicRows),'议题汇总');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(itemRows),'指标明细');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['判定口径'],[result.note]].concat(result.rules.map(r=>[r]))),'口径说明');
+    store.ui = store.ui || {}; store.ui.lastExport = Date.now(); saveStore();
+    const filename = 'ESG披露诊断_' + result.meta.company + '_' + result.meta.year + '.xlsx';
+    XLSX.writeFile(wb,filename);
+    toast('已导出同一诊断快照：4 张工作表');
+  }
+
+  document.getElementById('btnRefresh').addEventListener('click', ()=>{ store = loadStore(); rebuild(); toast('已读取最新填报与核对状态'); });
+  document.getElementById('btnExport').addEventListener('click', exportDiagnosis);
+  document.getElementById('filterTopic').addEventListener('change', function(){ state.topic=this.value; state.limit=50; renderRows(); });
+  document.getElementById('filterStatus').addEventListener('change', function(){ state.status=this.value; state.limit=50; renderRows(); });
+  document.getElementById('filterQuery').addEventListener('input', function(){ state.query=this.value; state.limit=50; renderRows(); });
+  document.getElementById('filterGaps').addEventListener('change', function(){ state.gapsOnly=this.checked; state.limit=50; renderRows(); });
+  document.getElementById('detailRows').addEventListener('change', e=>{
+    const el = e.target.closest('[data-field]');
+    if(!el) return;
+    const tr = el.closest('tr[data-key]');
+    if(tr) setOverride(tr.dataset.key,el.dataset.field,el.value);
+  });
+  window.addEventListener('storage', e=>{ if(e.key===LS_KEY){ store=loadStore(); rebuild(); } });
+
+  rebuild();
+})();
