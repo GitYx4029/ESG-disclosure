@@ -1,0 +1,83 @@
+/* ESG 披露诊断工作台：沿用主工具的浅色、紧凑、可审计界面 */
+.diag-wrap{max-width:1440px}
+.diag-intro{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 20px;margin-bottom:20px;background:#fff8f0;border:1px solid #f0d9b5;border-radius:10px}
+.diag-intro strong{font-size:14px;color:#8a4b12}
+.diag-intro p{margin-top:3px;font-size:12.5px;color:#5c5f66;max-width:900px}
+.diag-actions{display:flex;gap:8px;flex:none}
+.tool-btn.primary{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.tool-btn.primary:hover{background:#2558d9;color:#fff}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2f6bff;outline-offset:2px}
+
+.std-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+.std-summary{text-align:left;border:1px solid #e6e9ef;border-radius:8px;background:#fafbfc;padding:14px 16px;cursor:pointer;font-family:inherit;color:#1f2329;transition:border-color .15s ease,background .15s ease}
+.std-summary:hover{border-color:#2f6bff;background:#f5f8ff}
+.std-summary.active{border-color:#2f6bff;background:#eef4ff}
+.std-summary .ss-name{font-size:13px;font-weight:600;min-height:42px}
+.std-summary .ss-rate{font-size:28px;line-height:1.25;font-weight:650;margin-top:8px;font-variant-numeric:tabular-nums}
+.std-summary .ss-rate small{font-size:12px;font-weight:400;color:#5c5f66}
+.std-summary .ss-counts{font-size:12px;color:#4c515a;margin-top:6px}
+.std-summary .ss-flags{font-size:11.5px;color:#8a4b12;margin-top:5px;min-height:18px}
+.scope-note{font-size:12px;color:#5c5f66;margin-top:14px;padding-top:12px;border-top:1px solid #eef0f4}
+
+.sec-heading{display:flex;align-items:baseline;gap:12px;margin:24px 0 12px;flex-wrap:wrap}
+.sec-heading h2{font-size:16px}
+.sec-heading span{font-size:12px;color:#5c5f66}
+.topic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:22px}
+.topic-card{background:#fff;border:1px solid #e9ecf1;border-radius:10px;padding:16px 18px;box-shadow:0 1px 3px rgba(15,30,60,.04)}
+.topic-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.topic-head h3{font-size:14px;font-weight:600}
+.topic-status{font-size:11px;padding:2px 8px;border-radius:9px;white-space:nowrap}
+.topic-status.full{background:#e6f6ec;color:#137333}
+.topic-status.part{background:#fff3e6;color:#a64b00}
+.topic-status.none{background:#f0f2f6;color:#4c515a}
+.topic-status.pending{background:#fff3cd;color:#735c12}
+.topic-status.na{background:#eceff3;color:#5c5f66}
+.topic-counts{font-size:12px;color:#4c515a;margin-top:8px}
+.topic-found{font-size:12.5px;color:#1f2329;margin-top:8px;line-height:1.65}
+.topic-gaps{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed #e6e9ef}
+.gap-link{border:1px solid #f0d9b5;background:#fffaf2;color:#8a4b12;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;font-family:inherit;text-align:left}
+.gap-link:hover{border-color:#b4541f}
+.no-gap{font-size:12px;color:#137333;margin-top:10px}
+
+.detail-card{padding-bottom:14px}
+.filter-bar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:16px 0 10px}
+.filter-bar label{font-size:12px;color:#4c515a;display:flex;flex-direction:column;gap:4px}
+.filter-bar .select{min-width:150px;padding:6px 9px}
+.filter-search{flex:1;min-width:220px}
+.filter-bar .input{padding:7px 10px}
+.filter-bar .filter-check{flex-direction:row;align-items:center;gap:6px;padding-bottom:8px;white-space:nowrap}
+.row-summary{font-size:12px;color:#5c5f66;margin:8px 0}
+.table-scroll{overflow-x:auto;border:1px solid #e9ecf1;border-radius:8px}
+.diag-table{width:100%;min-width:1180px;border-collapse:collapse;font-size:12px;background:#fff}
+.diag-table th{position:sticky;top:0;background:#f7f8fa;color:#4c515a;text-align:left;font-weight:600;padding:9px 10px;border-bottom:1px solid #e6e9ef;z-index:1}
+.diag-table td{vertical-align:top;padding:10px;border-bottom:1px solid #eef0f4;color:#1f2329}
+.diag-table tr:last-child td{border-bottom:none}
+.diag-table tr:hover td{background:#fbfcff}
+.diag-table .cell-code{color:#2f6bff;font-weight:600;white-space:nowrap}
+.diag-table .cell-name{font-weight:600;margin-top:2px}
+.diag-table .cell-req{color:#5c5f66;margin-top:4px;max-width:300px;line-height:1.55}
+.diag-table .cell-current{color:#4c515a;margin-top:5px;max-width:300px;word-break:break-word}
+.cell-select{width:118px;padding:5px 7px;font-size:12px}
+.cell-input{width:100%;min-width:140px;padding:5px 7px;font-size:12px}
+.cell-page{width:72px;min-width:72px;margin-top:5px}
+.cell-reason{font-size:11.5px;color:#5c5f66;margin-top:6px;max-width:260px;line-height:1.55}
+.row-actions{display:flex;flex-direction:column;gap:6px;white-space:nowrap}
+.row-actions .tool-btn{padding:4px 8px;font-size:12px}
+.manual-mark{display:inline-block;font-size:11px;color:#2f6bff;margin-left:4px}
+.more-wrap{text-align:center;padding:14px}
+.empty-row{padding:30px;text-align:center;color:#5c5f66}
+.toast{position:fixed;right:24px;bottom:24px;max-width:360px;padding:10px 14px;border-radius:8px;background:#1f2329;color:#fff;font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .18s ease,transform .18s ease;z-index:30}
+.toast.show{opacity:1;transform:translateY(0)}
+
+@media(max-width:760px){
+  .diag-intro{align-items:flex-start;flex-direction:column}
+  .diag-actions{width:100%;flex-wrap:wrap}
+  .diag-actions .tool-btn{min-height:44px}
+  .topic-grid{grid-template-columns:1fr}
+  .top-nav{position:static;margin-top:8px}
+  .filter-bar{align-items:stretch;flex-direction:column}
+  .filter-bar .select,.filter-search{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .std-summary,.toast,.item{transition:none}
+}

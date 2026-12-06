@@ -270,3 +270,8 @@ table.batch td.c-src .input{width:100%;min-width:170px;padding:4px 6px;font-size
 /* 备份提醒（v19） */
 .backup-hint{font-size:12px;color:#8a8f99;margin-left:6px;white-space:nowrap}
 .backup-hint.stale{color:#b4541f;font-weight:600}
+
+/* 底稿诊断：待确认与指标定位 */
+.dg-badge.dg-pending,.dp-badge.dg-pending{background:#fff3cd;color:#8a6d1a}
+.dg-badge.dg-na,.dp-badge.dg-na{background:#eceff3;color:#5c5f66}
+.item.diag-focus{border-color:#2f6bff;box-shadow:0 0 0 3px rgba(47,107,255,.16);transition:box-shadow .2s ease,border-color .2s ease}
