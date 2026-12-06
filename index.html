@@ -1,135 +1,191 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESG 披露收资工具</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6bff'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='15' font-weight='700' fill='white'%3EE%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232e7d32'/%3E%3Ctext x='8' y='11.5' font-size='9' text-anchor='middle' fill='white' font-family='sans-serif'%3EE%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
 <div class="wrap">
 
-<header class="page">
-  <h1>ESG 报告披露收资工具</h1>
-  <div class="sub">可持续信息披露指标体系 · 收资分工与填报工作台</div>
-  <nav class="top-nav"><a href="diagnosis.html">披露诊断</a><a href="guide.html">指标指南</a><a href="overview.html">体系总览</a></nav>
-</header>
+  <header class="page">
+    <h1>ESG 披露收资工具</h1>
+    <nav class="top-nav">
+      <a href="cases.html">案例编写</a>
+      <a href="admin.html" title="参考信息库（工具维护者）">管理员入口</a>
+    </nav>
+  </header>
 
-<div class="brief" id="briefCard">
-  <h3>修订说明<span class="toggle" onclick="document.getElementById('briefBody').style.display=document.getElementById('briefBody').style.display==='none'?'':'none'">收起 / 展开</span></h3>
-  <ol id="briefBody">
-    <li><b>新增三大强制披露标准</b>：交易所《可持续发展报告指引》（上交所、深交所、北交所）、港交所《ESG 报告守则》D 部分（2025 实施版）、财政部《企业可持续披露准则第 1 号——气候（试行）》，并保留 ISSB 标准（S1 + S2 合并）。</li>
-    <li><b>公司基本信息</b>：增加「注册地／上市地」（决定适用的强制披露标准）、「披露所依据的标准」复选、「披露期间」、「币种」，去除评级勾选。</li>
-    <li><b>办公地点</b>：改为表格列示（城市／国家／职能／覆盖比例），不再要求单列二级指标。</li>
-    <li><b>指标颗粒度与逻辑</b>：以 2050 年（净零目标年）为参考基准重新梳理，情景分析补充「1.5°C 与 2°C 以上情景组合」、「转型／物理风险分别使用的情景」、「转型／物理／综合风险类别」等维度，碳目标新增「净零目标」与「范围三目标」二级指标。</li>
-    <li><b>免责声明</b>：指标名称是对原文的重构（如「贵公司」改「公司」、「专业术语」改「通用指标名称」），披露要求概括自标准原文，具体条文以标准正式文本为准；本工具不构成合规或鉴证意见。</li>
-  </ol>
-</div>
-
-<div class="card">
-  <h2>一、公司基本信息 <span class="h2sub">先填这里，再按标准页签分工收资</span><button type="button" class="tool-btn" id="btnMetaFold" style="margin-left:auto">收起 ▴</button></h2>
-  <div class="h2sub" id="metaSummary" style="margin-top:4px"></div>
-  <div class="grid">
-    <div class="field"><label>公司全称 <span class="req">*</span></label><input class="input" id="mCompany" placeholder="如：宁德时代新能源科技股份有限公司"></div>
-    <div class="field"><label>股票代码</label><input class="input" id="mCode" placeholder="如：300750.SZ / 03750.HK"></div>
-    <div class="field"><label>所属行业</label><input class="input" id="mIndustry" placeholder="如：电气机械和器材制造业"></div>
-    <div class="field"><label>联系人</label><input class="input" id="mContact" placeholder="姓名 / 部门 / 邮箱"></div>
-    <div class="field"><label>注册地</label><input class="input" id="mReg" placeholder="如：中国福建省宁德市"></div>
-    <div class="field">
-      <label>上市地 <span class="note" style="display:inline;margin:0">（决定强制披露标准）</span></label>
-      <div class="checks" id="mListing">
-        <label class="opt-check"><input type="checkbox" value="sse">上交所</label>
-        <label class="opt-check"><input type="checkbox" value="szse">深交所</label>
-        <label class="opt-check"><input type="checkbox" value="bse">北交所</label>
-        <label class="opt-check"><input type="checkbox" value="hkex">港交所</label>
-        <label class="opt-check"><input type="checkbox" value="other">其他／未上市</label>
+  <!-- ============ 基本信息 ============ -->
+  <section class="card" id="metaCard">
+    <h2>基本信息 <span class="h2sub" id="metaSummary"></span>
+      <span class="toolbar"><button class="tool-btn" id="btnMetaFold">收起 ▴</button></span>
+    </h2>
+    <div class="grid">
+      <div class="field">
+        <label>所属组织</label>
+        <select class="select" id="f_org"><option>集团总部</option><option>华南分公司</option><option>华东分公司</option></select>
+        <div class="note">用于报告归档与数据归属标识</div>
+      </div>
+      <div class="field">
+        <label><span class="req">*</span>报告年度</label>
+        <select class="select" id="f_year"></select>
+        <div class="note">切换年度查看 / 填写对应年度数据；上年数据用于「一键引用」与同比</div>
+      </div>
+      <div class="field full">
+        <label><span class="req">*</span>统计范围</label>
+        <input class="input" id="f_scope" placeholder="例：集团总部及北京、广州、贵阳三地子公司（不含参股公司）">
+        <div class="note">说明本次汇总数据覆盖哪些企业 / 法人主体，与「所属组织」区分开</div>
+      </div>
+      <div class="field">
+        <label><span class="req">*</span>公司全称</label>
+        <input class="input" id="f_company" placeholder="例：医渡科技">
+      </div>
+      <div class="field">
+        <label><span class="req">*</span>GICS行业</label>
+        <select class="select" id="f_gics">
+          <option value="">请选择</option>
+          <option>能源</option><option>原材料</option><option>工业</option>
+          <option>可选消费</option><option>主要消费</option><option>医疗保健</option>
+          <option>金融</option><option>信息技术</option><option>通信服务</option>
+          <option>公用事业</option><option>房地产</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>股票简称</label>
+        <input class="input" id="f_stockName">
+      </div>
+      <div class="field">
+        <label>股票代码</label>
+        <input class="input" id="f_stockCode" placeholder="例：2158.HK">
+      </div>
+      <div class="field full">
+        <label><span class="req">*</span>企业主营业务</label>
+        <input class="input" id="f_biz" placeholder="请精准简洁描述企业的主营业务">
+      </div>
+      <div class="field full">
+        <label><span class="req">*</span>是否上市 / 上市交易所</label>
+        <div class="radios" id="r_listed">
+          <label><input type="radio" name="listed" value="非上市公司">非上市公司</label>
+          <label><input type="radio" name="listed" value="上市公司">上市公司</label>
+          <span style="color:#d8dce3">|</span>
+          <label><input type="radio" name="ex" value="上交所">上交所</label>
+          <label><input type="radio" name="ex" value="深交所">深交所</label>
+          <label><input type="radio" name="ex" value="北交所">北交所</label>
+          <label><input type="radio" name="ex" value="香港交易所">香港交易所</label>
+          <label><input type="radio" name="ex" value="其他">其他</label>
+        </div>
+      </div>
+      <div class="field full">
+        <label><span class="req">*</span>企业规模 / 主要市场 / 数据基础</label>
+        <div class="radios" id="r_scale">
+          <label><input type="radio" name="size" value="小型">小型</label>
+          <label><input type="radio" name="size" value="中型">中型</label>
+          <label><input type="radio" name="size" value="大型">大型</label>
+          <span style="color:#d8dce3">|</span>
+          <label><input type="radio" name="mkt" value="欧盟">欧盟</label>
+          <label><input type="radio" name="mkt" value="国际">国际</label>
+          <label><input type="radio" name="mkt" value="国内">国内</label>
+          <span style="color:#d8dce3">|</span>
+          <label><input type="radio" name="db" value="数据非常少">数据非常少</label>
+          <label><input type="radio" name="db" value="数据基础一般">数据基础一般</label>
+          <label><input type="radio" name="db" value="各类数据较为齐全">各类数据较为齐全</label>
+        </div>
       </div>
     </div>
-    <div class="field"><label>披露期间</label>
-      <div class="pair">
-        <input class="input" id="mFrom" placeholder="2025-01-01">
-        <input class="input" id="mTo" placeholder="2025-12-31">
+    <details class="optional" id="officeBox">
+      <summary>办公地点信息（人数与面积可用于密度类指标口径）</summary>
+      <div class="optional-body">
+        <table class="office-table">
+          <thead><tr><th>地点</th><th>办公面积（平方米）</th><th>人数</th><th>备注</th><th style="width:50px"></th></tr></thead>
+          <tbody id="officeBody"></tbody>
+        </table>
+        <button class="tool-btn" id="btnAddOffice" style="margin-top:8px">＋ 新增办公地点</button>
       </div>
-    </div>
-    <div class="field"><label>披露年度</label><input class="input" id="mYear" placeholder="如：2025"></div>
-    <div class="field"><label>币种</label>
-      <select class="select" id="mCurrency">
-        <option value="人民币">人民币</option>
-        <option value="港元">港元</option>
-        <option value="美元">美元</option>
-        <option value="欧元">欧元</option>
-        <option value="其他">其他</option>
-      </select>
-    </div>
-    <div class="field full">
-      <label>办公地点 <span class="note" style="display:inline;margin:0">按运营地点列示，可对应后续能耗／排放等指标的统计范围</span></label>
-      <table class="office-table" id="officeTable">
-        <thead><tr><th style="width:22%">城市</th><th style="width:20%">国家／地区</th><th style="width:30%">职能（研发／生产／办公等）</th><th style="width:20%">覆盖比例（%）</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <span class="dt-add" onclick="addOffice()">＋ 添加办公地点</span>
-    </div>
-  </div>
-  <details class="optional">
-    <summary>评级适配（可选）—— 不影响强制披露指标清单，仅在指标卡片上标注来源</summary>
-    <div class="optional-body">
-      <div id="mRatings"></div>
-      <div class="note" style="margin-top:6px">评级适配仅供参考，最终评级结果还取决于企业绩效表现、行业对比、争议事件等因素，本工具不作任何评级承诺。</div>
-    </div>
-  </details>
-</div>
+    </details>
+    <details class="optional" id="deptBox">
+      <summary>部门清单（用于指标归口：填报区可为每条指标指定责任部门，导出数据表自动带部门列）</summary>
+      <div class="optional-body">
+        <table class="office-table">
+          <thead><tr><th>部门名称</th><th>联系人（选填）</th><th>备注</th><th style="width:50px"></th></tr></thead>
+          <tbody id="deptBody"></tbody>
+        </table>
+        <button class="tool-btn" id="btnAddDept" style="margin-top:8px">＋ 新增部门</button>
+      </div>
+    </details>
+  </section>
 
-<div class="card">
-  <h2>二、披露标准与填报</h2>
-  <div class="field" style="margin-top:8px">
-    <label>披露所依据的标准 <span class="req">*</span>（勾选后生成对应页签）</label>
-    <div class="checks" id="stdChecks"></div>
-  </div>
-  <div class="std-gate" id="stdGate" hidden>
-    <span class="sg-txt">披露标准选择有变更，保存后才会更新页签与填报内容。</span>
-    <button type="button" class="tool-btn sg-save" id="btnSaveStd">保存标准选择</button>
-  </div>
-  <div class="tabzone">
-    <div class="std-tabs" id="stdTabs"></div>
-    <div class="topic-row" id="pgSlot" hidden></div>
-    <div id="stdBody">
-      <div id="stdDesc" class="std-desc"></div>
-      <div class="toolbar" id="mainToolbar" hidden>
-        <button type="button" class="tool-btn" id="btnExpand">全部展开</button>
-        <button type="button" class="tool-btn" id="btnCollapse">全部收起</button>
-        <button type="button" class="tool-btn" id="btnUnfilled">仅看未填</button>
+  <!-- ============ 披露标准 ============ -->
+  <section class="card">
+    <h2><span class="req">*</span>披露标准 <span class="h2sub">勾选后点击「保存选择」，下方填报区按所选标准生成指标页签</span></h2>
+    <div class="checks" id="stdChecks">
+      <label class="std-check"><input type="checkbox" value="exchange">沪深北《可持续发展报告指引》<span class="meta">23项议题 · 315项指标</span></label>
+      <label class="std-check on"><input type="checkbox" value="hkex" checked>港交所《ESG守则》<span class="meta">13项主题 · 132项指标</span></label>
+      <label class="std-check"><input type="checkbox" value="mof">财政部《可持续披露准则（试行）》<span class="meta">8个主题 · 196项指标</span></label>
+      <label class="std-check"><input type="checkbox" value="issb">ISSB（IFRS S1 / S2）<span class="meta">8个主题 · 101项指标</span></label>
+    </div>
+
+    <div class="std-gate" id="stdGate" style="display:none">
+      <span class="sg-txt"></span>
+      <button class="tool-btn sg-save" onclick="saveStdSel()">保存选择</button>
+    </div>
+
+    <details class="optional">
+      <summary>可选设置 · 参考评级标准</summary>
+      <div class="optional-body" id="optRatings">
+        <div class="note" style="margin-bottom:8px">可复选：</div>
+        <label class="opt-check"><input type="checkbox" value="MSCI">MSCI</label>
+        <label class="opt-check"><input type="checkbox" value="CSA（标普）">CSA（标普）</label>
+        <label class="opt-check"><input type="checkbox" value="FTSE Russell">FTSE Russell</label>
+        <label class="opt-check"><input type="checkbox" value="CDP">CDP</label>
+        <label class="opt-check"><input type="checkbox" value="EcoVadis">EcoVadis</label>
+        <label class="opt-check"><input type="checkbox" value="中证">中证</label>
+        <label class="opt-check"><input type="checkbox" value="恒生">恒生</label>
+        <label class="opt-check"><input type="checkbox" value="Wind">Wind</label>
+      </div>
+    </details>
+  </section>
+
+  <!-- ============ 数据填报 ============ -->
+  <section class="card" id="fill">
+    <h2>数据填报 <span class="h2sub">仅填写汇总数据 · 数据按「报告年度 + 统计范围」归档</span>
+      <span class="toolbar">
+        <button class="tool-btn" id="btnDeptDash" title="按部门查看归口与填报进度，列出未归口指标">▦ 分派总览</button>
+        <button class="tool-btn" id="btnImport" title="支持填报底稿与收资清单两种格式，冲突会列出确认">⇪ 导入 Excel</button>
         <details class="export-menu" id="exportMenu">
-          <summary class="tool-btn">导出 ▾</summary>
+          <summary class="tool-btn">⇩ 导出 ▾</summary>
           <div class="em-list">
-            <button type="button" id="btnExport">披露核对清单</button>
-            <button type="button" id="btnExportData">数据底稿（明细台账）</button>
-            <button type="button" id="btnExportWord">披露底稿（Word）</button>
-            <button type="button" id="btnImport">导入核对清单</button>
+            <button id="btnExport">填报底稿（按标准分表，可再导入）</button>
+            <button id="btnExportData">数据表＋收资清单（含部门归口）</button>
+            <button id="btnExportWord">披露底稿 Word（封面＋目录＋正文）</button>
           </div>
         </details>
-        <button type="button" class="tool-btn" id="btnDeptDash">分派总览</button>
+        <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
+        <span id="backupHint" class="backup-hint" title="数据只保存在本浏览器 localStorage，导出 Excel 即备份"></span>
+      </span>
+    </h2>
+    <div id="deptDash" class="dept-dash" style="display:none"></div>
+    <div id="diagBar"></div>
+    <div class="tabzone">
+      <div class="std-tabs" id="stdTabs"></div>
+      <div id="pgSlot"></div>
+      <div id="stdBody">
+        <div class="std-desc" id="stdDesc"></div>
+        <div class="topic-row" id="topicRow"></div>
+        <div id="itemList"></div>
       </div>
-      <span class="backup-hint" id="backupHint"></span>
-      <div class="progress-wrap" id="progWrap" hidden>
-        <div class="progress-bar"><i id="progBar"></i></div>
-        <span class="progress-txt" id="progTxt"></span>
-      </div>
-      <div id="diagBar" hidden></div>
-      <div class="dept-dash" id="deptDash" hidden></div>
-      <div id="topicPills"></div>
-      <div id="itemsArea"></div>
     </div>
-  </div>
+  </section>
+
 </div>
 
-<input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
-<footer>本工具用于 ESG 报告披露收资分工与填报管理，不构成合规、鉴证或评级意见；具体披露要求以各标准正式文本为准。<br>修订日期：2026 年 7 月 19 日 · 仅供内部工作使用</footer>
-</div>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/docx.umd.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/diagnosis.js"></script>
 <script src="assets/app.js"></script>
+
 </body>
 </html>
